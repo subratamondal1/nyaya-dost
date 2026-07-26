@@ -47,7 +47,7 @@ backend/src/
 │       ├── features/
 │       │   ├── health.py              # simple: /healthz
 │       │   └── analyze/               # complex: the 6-stage pipeline
-│       │       ├── router.py          # POST /api/v1/analyze — thin
+│       │       ├── router.py          # POST /api/v1/analyze/{voice,text} — thin
 │       │       ├── schemas.py
 │       │       └── logic.py           # THE PIPELINE: OCR→ASR→extract→retrieve→reason→translate→TTS
 │       └── implementations/
