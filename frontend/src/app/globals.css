@@ -30,6 +30,8 @@ button {
 .flow {
   min-height: 100dvh;
   width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
   padding: max(1.5rem, env(safe-area-inset-top)) 1.5rem
     max(1.5rem, env(safe-area-inset-bottom));
   display: flex;
