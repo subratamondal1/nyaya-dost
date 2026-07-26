@@ -125,6 +125,49 @@ button {
   place-items: center;
   cursor: pointer;
 }
+.language-switcher {
+  position: relative;
+}
+.language-menu {
+  position: absolute;
+  top: 2.5rem;
+  right: 0;
+  z-index: 20;
+  width: 11rem;
+  max-height: 60vh;
+  overflow-y: auto;
+  border: 1px solid var(--hair-strong);
+  border-radius: 1rem;
+  background: var(--paper);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+  padding: 0.35rem;
+  scrollbar-width: none;
+}
+.language-menu::-webkit-scrollbar {
+  display: none;
+}
+.language-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 0.6rem 0.65rem;
+  border: 0;
+  border-radius: 0.6rem;
+  background: transparent;
+  color: var(--ink);
+  font-size: 0.85rem;
+  cursor: pointer;
+  text-align: left;
+}
+.language-menu-item.active {
+  background: var(--surface);
+  font-weight: 700;
+}
+.language-menu-gloss {
+  color: var(--faint);
+  font-size: 0.7rem;
+}
 .theme-toggle {
   display: flex;
   gap: 0.15rem;
@@ -601,6 +644,11 @@ button {
   min-height: 0;
   overflow-y: auto;
   padding: 0.5rem 0 1rem;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.conversation-transcript::-webkit-scrollbar {
+  display: none;
 }
 .conversation-turn {
   display: flex;

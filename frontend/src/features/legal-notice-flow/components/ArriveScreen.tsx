@@ -2,15 +2,18 @@
 
 import { useRef, useState } from "react";
 import { useCanUseLiveCamera } from "@/shared/hooks/useCanUseLiveCamera";
+import type { UiStrings } from "@/shared/lib/uiStrings";
 import { CameraCapture } from "@/shared/ui/CameraCapture";
 import { CameraIcon, MicIcon } from "@/shared/ui/icons";
 
 type ArriveScreenProps = {
+  readonly strings: UiStrings;
   readonly onStart: () => void;
   readonly onPhotoCaptured: (image: Blob) => void;
 };
 
 export function ArriveScreen({
+  strings,
   onStart,
   onPhotoCaptured,
 }: ArriveScreenProps): React.JSX.Element {
@@ -39,8 +42,8 @@ export function ArriveScreen({
   return (
     <section className="arrive-screen">
       <div className="arrive-intro">
-        <p className="arrive-wordmark">न्याय-दोस्त</p>
-        <p className="arrive-tagline">अपना कानूनी हक़, अपनी भाषा में सुनिए</p>
+        <p className="arrive-wordmark">{strings.appName}</p>
+        <p className="arrive-tagline">{strings.tagline}</p>
       </div>
       <div className="arrive-actions">
         <button
@@ -52,10 +55,8 @@ export function ArriveScreen({
             <MicIcon className="icon-sm" />
           </span>
           <span>
-            <span className="action-card-title">बोलिए</span>
-            <span className="action-card-hint">
-              Tap and speak your question
-            </span>
+            <span className="action-card-title">{strings.speakLabel}</span>
+            <span className="action-card-hint">{strings.speakHint}</span>
           </span>
         </button>
         <button
@@ -67,8 +68,8 @@ export function ArriveScreen({
             <CameraIcon className="icon-sm" />
           </span>
           <span>
-            <span className="action-card-title">फ़ोटो लें</span>
-            <span className="action-card-hint">Photograph the notice</span>
+            <span className="action-card-title">{strings.photoLabel}</span>
+            <span className="action-card-hint">{strings.photoHint}</span>
           </span>
         </button>
       </div>

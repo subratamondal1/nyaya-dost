@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { AppLanguageCode } from "@/shared/lib/languages";
+import { useUiLanguage } from "@/shared/lib/useUiLanguage";
 import { BackIcon, PlusIcon } from "@/shared/ui/icons";
+import { LanguageSwitcher } from "@/shared/ui/LanguageSwitcher";
 import { ThemeToggle } from "@/shared/ui/ThemeToggle";
 import { ArriveScreen } from "./components/ArriveScreen";
 import { ConversationScreen } from "./components/ConversationScreen";
@@ -25,6 +28,7 @@ export function LegalNoticeFlow(): React.JSX.Element {
   const [, setDocumentImage] = useState<Blob | null>(null);
   const recorder = useRecorder();
   const pipeline = useAnalyzePipeline();
+  const { language, setLanguage, strings } = useUiLanguage();
 
   useEffect((): void => setSessionId(getSessionId()), []);
 
@@ -80,11 +84,16 @@ export function LegalNoticeFlow(): React.JSX.Element {
             <PlusIcon className="icon-sm" />
           </button>
         ) : null}
+        <LanguageSwitcher
+          language={language}
+          onSelect={(code: AppLanguageCode): void => setLanguage(code)}
+        />
         <ThemeToggle />
       </div>
 
       {stage === "arrive" ? (
         <ArriveScreen
+          strings={strings}
           onStart={(): void => void startVoice()}
           onPhotoCaptured={(image: Blob): void =>
             void handlePhotoCaptured(image)
@@ -93,6 +102,7 @@ export function LegalNoticeFlow(): React.JSX.Element {
       ) : null}
       {stage === "conversation" ? (
         <ConversationScreen
+          strings={strings}
           turns={pipeline.turns}
           isRecording={recorder.state === "recording"}
           isThinking={pipeline.isLoading}

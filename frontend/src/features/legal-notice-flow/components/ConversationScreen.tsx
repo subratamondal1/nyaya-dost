@@ -11,6 +11,7 @@ import type {
 import type { ConversationTurn } from "@/features/legal-notice-flow/types";
 import { useCanUseLiveCamera } from "@/shared/hooks/useCanUseLiveCamera";
 import { rehypeCitations } from "@/shared/lib/rehypeCitations";
+import type { UiStrings } from "@/shared/lib/uiStrings";
 import { CameraCapture } from "@/shared/ui/CameraCapture";
 import { Citation } from "@/shared/ui/Citation";
 import {
@@ -23,6 +24,7 @@ import {
 import { Orb } from "@/shared/ui/Orb";
 
 type ConversationScreenProps = {
+  readonly strings: UiStrings;
   readonly turns: readonly ConversationTurn[];
   readonly isRecording: boolean;
   readonly isThinking: boolean;
@@ -160,6 +162,7 @@ function VerdictCard({
 }
 
 export function ConversationScreen({
+  strings,
   turns,
   isRecording,
   isThinking,
@@ -214,13 +217,13 @@ export function ConversationScreen({
 
   return (
     <section className="listen-screen">
-      <p className="connection-status">CONNECTED</p>
+      <p className="connection-status">{strings.connected}</p>
 
       {voiceModeActive ? (
         <div className="listen-center">
           <Orb size={isThinking ? 140 : 220} speed={isThinking ? 1.8 : 1} />
           <p className="listen-status">
-            {isRecording ? "सुन रहा हूँ…" : "जाँच हो रही है…"}
+            {isRecording ? strings.listening : strings.thinking}
           </p>
           {isThinking ? (
             <p className="think-substatus">{thinkingStatus}</p>
@@ -229,7 +232,7 @@ export function ConversationScreen({
       ) : (
         <div className="conversation-transcript">
           {turns.length === 0 ? (
-            <p className="listen-status">रिकॉर्ड बटन दबाएँ और अपना सवाल बोलें</p>
+            <p className="listen-status">{strings.emptyState}</p>
           ) : (
             turns.map(
               (turn: ConversationTurn, index: number): React.JSX.Element => {
