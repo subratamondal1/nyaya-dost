@@ -14,6 +14,10 @@ from src.modules.legal_notice.implementations.retrieval_adapter import Retrieval
 
 MAYURA_CHAR_LIMIT: int = 950
 SIMPLE_RESPONSE_INTENTS: frozenset[str] = frozenset({"greeting", "capability"})
+NO_SPEECH_RESPONSE_HI: str = (
+    "नमस्ते। मैं लीगल फ्रेंड हूँ। मैं ऋण नोटिस, वसूली एजेंट की धमकियों और "
+    "आपके अगले कदमों को आसान भाषा में समझने में मदद करता हूँ। कृपया अपना सवाल फिर से बोलें।"
+)
 
 
 def translate_for_speech(text: str, target_lang_code: str) -> str:
@@ -45,6 +49,24 @@ def cached_simple_reply(answer: str, target_lang_code: str) -> tuple[str, str]:
         sarvam.speak(translated_reply, target_lang_code)
     ).decode()
     return translated_reply, audio_payload_b64
+
+
+@lru_cache(maxsize=1)
+def cached_no_speech_reply() -> str:
+    return base64.b64encode(sarvam.speak(NO_SPEECH_RESPONSE_HI, "hi-IN")).decode()
+
+
+def no_speech_response(verbatim_text: str) -> AnalyzeResponse:
+    return AnalyzeResponse(
+        summary_card=NO_SPEECH_RESPONSE_HI,
+        citations=[],
+        advice=AdviceResponse(
+            language="hi-IN",
+            transcript=NO_SPEECH_RESPONSE_HI,
+            verbatim_transcript=verbatim_text,
+            audio_payload_b64=cached_no_speech_reply(),
+        ),
+    )
 
 
 def finalize_response(
@@ -97,10 +119,13 @@ async def analyze_voice(
     target_lang_code: str = "hi-IN",
 ) -> AnalyzeResponse:
     verbatim = sarvam.transcribe_verbatim(audio_bytes)
+    verbatim_text: str = str(verbatim.get("transcript") or "").strip()
+    if not verbatim_text:
+        return no_speech_response(verbatim_text)
     translated = sarvam.transcribe_translate(audio_bytes)
     detected_language_code: str = str(verbatim.get("language_code") or target_lang_code)
     return finalize_response(
-        verbatim_text=str(verbatim["transcript"]),
+        verbatim_text=verbatim_text,
         english_query=str(translated["translated_english_query"]),
         session_id=session_id,
         memory=memory,
