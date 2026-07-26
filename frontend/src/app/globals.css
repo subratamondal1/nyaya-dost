@@ -55,9 +55,13 @@
 }
 html {
   background: var(--paper);
+  height: 100%;
+  overflow: hidden;
 }
 body {
   margin: 0;
+  height: 100%;
+  overflow: hidden;
   background: var(--paper);
   color: var(--ink);
   font-family: Arial, Helvetica, sans-serif;
@@ -75,7 +79,8 @@ button {
 
 .flow {
   position: relative;
-  min-height: 100dvh;
+  height: 100dvh;
+  overflow: hidden;
   width: 100%;
   max-width: 480px;
   margin: 0 auto;
@@ -317,11 +322,8 @@ button {
 
 .arrive-screen,
 .listen-screen {
-  min-height: calc(
-    100dvh -
-    max(3rem, env(safe-area-inset-top)) -
-    max(3rem, env(safe-area-inset-bottom))
-  );
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }
@@ -426,6 +428,7 @@ button {
   position: relative;
   justify-content: space-between;
   padding: 3rem 0 0;
+  overflow: hidden;
 }
 .connection-status {
   margin: 0;
