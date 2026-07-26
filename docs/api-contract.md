@@ -19,6 +19,8 @@ Both share one pipeline (`finalize_response` in `logic.py`) and return the ident
 
 The voice response uses the `language_code` returned by Saarika transcription, such as `kn-IN` for Kannada. It falls back to `hi-IN` only when transcription does not return a language code.
 
+English `en` and `en-IN` detections normalize to `en-IN`, so an English voice question receives an English chat and speech response without a translation call.
+
 Greeting and product-capability replies are localized and cached by reply text and target language, including their TTS audio. Repeated simple requests therefore skip translation and speech generation.
 
 An empty voice transcription bypasses translation, retrieval, and agents. It returns a cached Hindi LegalFriend introduction asking the user to speak again.
@@ -114,3 +116,4 @@ For LAN-phone demo testing, backend sets `CORS_EXTRA_ORIGINS` in `backend/.env` 
 | 2026-07-26 | Kannada voice-language propagation | Passed | A mocked `kn-IN` Saarika transcription produced a `kn-IN` translated transcript and TTS request. |
 | 2026-07-26 | Kannada chat and simple-response cache | Passed | A mocked `kn-IN` capability request produced Kannada in both `summary_card` and `advice.transcript`. Two requests made one translation and one TTS call. |
 | 2026-07-26 | Empty voice fallback | Passed | An empty transcription returned the Hindi app introduction with one TTS call and no translation or agent execution. |
+| 2026-07-26 | English voice greeting | Passed | An `en` greeting returned English in both `summary_card` and `advice.transcript`, with no translation call. |
