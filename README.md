@@ -1,8 +1,37 @@
-# Nyaya Dost
+<p align="center">
+  <img src="https://em-content.zobj.net/source/apple/391/balance-scale_2696-fe0f.png" width="100" alt="Nyaya Dost" />
+</p>
 
-A voice-in, voice-out legal-aid agent for people getting threatened by predatory loan recovery agents — built for the Sarvam Epoch Buildathon.
+<h1 align="center">Nyaya Dost</h1>
 
-No typing, no forms, no reading English legal text. Speak the situation in Hindi (or another Indian language), and a grounded, cited legal answer is spoken straight back.
+<p align="center">
+  <strong>Hear your legal rights, in your own language.</strong>
+</p>
+
+<p align="center">
+  A voice-in, voice-out legal-aid agent for people getting threatened by predatory<br/>
+  loan recovery agents — no typing, no forms, no reading English legal text.
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/python-3.12%2B-blue?style=flat" alt="Python 3.12+">
+  <img src="https://img.shields.io/badge/Next.js-16-black?style=flat" alt="Next.js 16">
+  <img src="https://img.shields.io/badge/LangGraph-multi--agent-orange?style=flat" alt="LangGraph multi-agent">
+  <img src="https://img.shields.io/badge/voice-Sarvam%20AI-purple?style=flat" alt="Voice: Sarvam AI">
+  <img src="https://img.shields.io/badge/built%20for-Sarvam%20Epoch%20Buildathon-green?style=flat" alt="Sarvam Epoch Buildathon">
+</p>
+
+<p align="center">
+  <a href="#demo">Demo</a> •
+  <a href="#screenshots">Screenshots</a> •
+  <a href="#how-it-works">How it works</a> •
+  <a href="#stack">Stack</a> •
+  <a href="#run-locally-with-docker-compose">Run locally</a>
+</p>
+
+---
+
+Speak the situation in Hindi (or another Indian language), and a grounded, cited legal answer is spoken straight back. A LangGraph multi-agent pipeline classifies the intent, extracts the facts, retrieves the relevant statutes, drafts an answer, checks every claim against the retrieved excerpts, and only releases what it can actually cite — abstaining rather than fabricating.
 
 ## Demo
 
@@ -16,7 +45,7 @@ No typing, no forms, no reading English legal text. Speak the situation in Hindi
 
 | Home | Ready to record | Agent pipeline running | Grounded, spoken answer |
 |---|---|---|---|
-| <img src="docs/assets/screenshot-arrive-light.png" width="200" alt="Home screen, light mode" /> | <img src="docs/assets/screenshot-listening.png" width="200" alt="Ready to record" /> | <img src="docs/assets/screenshot-thinking.png" width="200" alt="Multi-agent pipeline running" /> | <img src="docs/assets/screenshot-answer.png" width="200" alt="Grounded, cited legal answer" /> |
+| <img src="docs/assets/screenshot-arrive-light.png" width="200" alt="Home screen, light mode" /> | <img src="docs/assets/screenshot-listening.png" width="200" alt="Ready to record" /> | <img src="docs/assets/screenshot-thinking.png" width="200" alt="Multi-agent pipeline running, showing each step complete or in progress" /> | <img src="docs/assets/screenshot-answer.png" width="200" alt="Grounded, cited legal answer" /> |
 
 Light and dark mode are both fully supported:
 
@@ -27,7 +56,19 @@ Light and dark mode are both fully supported:
 
 ## How it works
 
-A LangGraph multi-agent pipeline:
+```
+spoken question
+      │  speech-to-text + translate (Sarvam)
+      ▼
+  intent (LLM) ──► facts (LLM) ──► retrieval (Qdrant hybrid dense+sparse)
+                                          │ statutory excerpts
+                                          ▼
+                                     advocate (LLM) ──► critic (LLM) ──► judge (LLM)
+                                                                              │
+                                                          accept / revise / abstain
+                                                                              ▼
+                                                        translate + text-to-speech (Sarvam)
+```
 
 1. **Intent** — classifies the query (legal question, urgent safety, greeting, capability).
 2. **Facts** — extracts case facts (lender, loan amount, interest rate, threat type, contact timing).
@@ -40,8 +81,14 @@ The final answer is translated and spoken back via Sarvam TTS, chunked to respec
 
 ## Stack
 
-- **Backend**: FastAPI, LangGraph, Qdrant, Sarvam AI (STT, translation, chat, TTS)
-- **Frontend**: Next.js 16 (App Router), TypeScript, voice-first PWA
+| Layer | Technology |
+|---|---|
+| Agent orchestration | LangGraph — intent → facts → retrieval → advocate → critic → judge |
+| Voice | Sarvam AI — speech-to-text, translation, chat, text-to-speech |
+| Retrieval | Qdrant — hybrid dense (`zeroentropy/zembed-1`) + sparse (BM25) search, RRF fusion |
+| Backend | FastAPI (Python 3.12), Server-Sent Events streaming |
+| Frontend | Next.js 16 (App Router), TypeScript, voice-first PWA |
+| Deployment | Docker Compose — distroless, non-root, read-only container filesystems |
 
 ## Repo layout
 
