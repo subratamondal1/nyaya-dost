@@ -30,7 +30,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="LegalFriend", lifespan=lifespan)
 
-configure_cors(app)
+configure_cors(app, extra_origins=settings.cors_extra_origins)
 app.add_exception_handler(PipelineError, pipeline_error_handler)
 app.add_exception_handler(Exception, unhandled_error_handler)
 

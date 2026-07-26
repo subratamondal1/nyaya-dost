@@ -71,7 +71,7 @@ class RetrievalAdapter:
     def retrieve(self, english_query: str, top_k: int | None = None) -> list[dict]:
         top_k = top_k or settings.retrieval_top_k
         dense_q = self.dense_model.encode_query(english_query)
-        sparse_q = list(self.sparse_model.embed([english_query]))[0]
+        sparse_q = next(iter(self.sparse_model.embed([english_query])))
 
         results = self.client.query_points(
             collection_name=settings.collection_name,

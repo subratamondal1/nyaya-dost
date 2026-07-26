@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     retrieval_top_k: int = 5
 
     demo_mode: bool = False
+    cors_extra_origins: list[str] = Field(default_factory=list)
 
 
 settings = Settings()
