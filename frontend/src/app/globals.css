@@ -1,6 +1,32 @@
 @import "tailwindcss";
 
 :root {
+  --paper: #ffffff;
+  --ink: #000000;
+  --muted: rgba(0, 0, 0, 0.52);
+  --faint: rgba(0, 0, 0, 0.34);
+  --hair: rgba(0, 0, 0, 0.12);
+  --hair-strong: rgba(0, 0, 0, 0.2);
+  --surface: rgba(0, 0, 0, 0.035);
+  --danger: #d70015;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #000000;
+    --ink: #ffffff;
+    --muted: rgba(255, 255, 255, 0.56);
+    --faint: rgba(255, 255, 255, 0.38);
+    --hair: rgba(255, 255, 255, 0.14);
+    --hair-strong: rgba(255, 255, 255, 0.24);
+    --surface: rgba(255, 255, 255, 0.045);
+    --danger: #ff453a;
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
   --paper: #000000;
   --ink: #ffffff;
   --muted: rgba(255, 255, 255, 0.56);
@@ -9,6 +35,19 @@
   --hair-strong: rgba(255, 255, 255, 0.24);
   --surface: rgba(255, 255, 255, 0.045);
   --danger: #ff453a;
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  --paper: #ffffff;
+  --ink: #000000;
+  --muted: rgba(0, 0, 0, 0.52);
+  --faint: rgba(0, 0, 0, 0.34);
+  --hair: rgba(0, 0, 0, 0.12);
+  --hair-strong: rgba(0, 0, 0, 0.2);
+  --surface: rgba(0, 0, 0, 0.035);
+  --danger: #d70015;
+  color-scheme: light;
 }
 
 * {
@@ -22,12 +61,20 @@ body {
   background: var(--paper);
   color: var(--ink);
   font-family: Arial, Helvetica, sans-serif;
+  transition:
+    background 0.3s ease,
+    color 0.3s ease;
+}
+::selection {
+  background: var(--ink);
+  color: var(--paper);
 }
 button {
   font: inherit;
 }
 
 .flow {
+  position: relative;
   min-height: 100dvh;
   width: 100%;
   max-width: 480px;
@@ -36,6 +83,64 @@ button {
     max(1.5rem, env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
+}
+
+.chrome-back {
+  position: absolute;
+  top: max(1rem, env(safe-area-inset-top));
+  left: 1rem;
+  z-index: 10;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--hair);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.chrome-right {
+  position: absolute;
+  top: max(1rem, env(safe-area-inset-top));
+  right: 1rem;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.chrome-globe {
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--hair);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.theme-toggle {
+  display: flex;
+  gap: 0.15rem;
+  border: 1px solid var(--hair);
+  border-radius: 999px;
+  padding: 3px;
+}
+.theme-toggle-option {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  border: 0;
+  background: transparent;
+  color: var(--faint);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.theme-toggle-option.active {
+  background: var(--ink);
+  color: var(--paper);
 }
 .chrome {
   display: flex;
@@ -243,7 +348,47 @@ button {
 }
 .arrive-actions {
   display: grid;
-  gap: 0.8rem;
+  gap: 0.75rem;
+}
+.action-card {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  border-radius: 1.25rem;
+  padding: 1.15rem;
+  text-align: left;
+  cursor: pointer;
+}
+.action-card-primary {
+  border: 1px solid var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+.action-card-secondary {
+  border: 1px solid var(--hair-strong);
+  background: transparent;
+  color: var(--ink);
+}
+.action-card-icon {
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 1px solid currentColor;
+}
+.action-card-title {
+  display: block;
+  font-size: 1rem;
+  font-weight: 700;
+}
+.action-card-hint {
+  display: block;
+  margin-top: 0.1rem;
+  font-size: 0.72rem;
+  font-weight: 500;
+  opacity: 0.75;
 }
 .pill-button {
   min-height: 4rem;
@@ -280,7 +425,7 @@ button {
 .listen-screen {
   position: relative;
   justify-content: space-between;
-  padding: 0.25rem 0 0;
+  padding: 3rem 0 0;
 }
 .connection-status {
   margin: 0;
@@ -306,39 +451,34 @@ button {
   text-align: center;
 }
 .listen-controls {
-  display: grid;
-  grid-template-columns: 3rem 1fr 3rem;
+  display: flex;
   align-items: center;
+  justify-content: center;
+  gap: 1.25rem;
   padding-bottom: 1.25rem;
 }
-.camera-control {
-  width: 2.75rem;
-  height: 2.75rem;
+.camera-control,
+.upload-control {
+  width: 3rem;
+  height: 3rem;
   border: 1px solid var(--hair-strong);
   border-radius: 50%;
   background: transparent;
   color: var(--ink);
-  font-size: 1.25rem;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
 }
 .listen-record-control {
-  width: 4.75rem;
-  height: 4.75rem;
-  justify-self: center;
+  width: 4rem;
+  height: 4rem;
   display: grid;
   place-items: center;
   border: 0;
   border-radius: 50%;
-  background: var(--danger);
+  background: var(--ink);
+  color: var(--paper);
   cursor: pointer;
-}
-.listen-record-control span {
-  width: 1rem;
-  height: 1rem;
-  border-radius: 50%;
-  background: #fff;
-}
-.listen-record-control.recording span {
-  border-radius: 0.16rem;
 }
 .icon-sm {
   width: 1.1rem;
@@ -443,6 +583,7 @@ button {
 .conversation-screen {
   justify-content: flex-start;
   overflow-y: auto;
+  padding-top: 3rem;
 }
 .conversation-transcript {
   display: flex;

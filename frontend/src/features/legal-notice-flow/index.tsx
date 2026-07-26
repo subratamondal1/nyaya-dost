@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { BackIcon } from "@/shared/ui/icons";
+import { ThemeToggle } from "@/shared/ui/ThemeToggle";
 import { ArriveScreen } from "./components/ArriveScreen";
 import { ChooseScreen } from "./components/ChooseScreen";
 import { KnowScreen } from "./components/KnowScreen";
@@ -66,6 +68,20 @@ export function LegalNoticeFlow(): React.JSX.Element {
 
   return (
     <main className="flow">
+      {stage !== "arrive" ? (
+        <button
+          type="button"
+          className="chrome-back"
+          onClick={(): void => setStage("arrive")}
+          aria-label="Back to start"
+        >
+          <BackIcon className="icon-sm" />
+        </button>
+      ) : null}
+      <div className="chrome-right">
+        <ThemeToggle />
+      </div>
+
       {stage === "arrive" ? (
         <ArriveScreen
           onStart={(): void => void startVoice()}
@@ -79,6 +95,8 @@ export function LegalNoticeFlow(): React.JSX.Element {
           isRecording={recorder.state === "recording"}
           error={recorder.error ?? pipeline.error}
           onRecord={(): void => void handleRecord()}
+          onCameraCapture={(image: Blob): void => setDocumentImage(image)}
+          onFileUpload={(image: Blob): void => setDocumentImage(image)}
         />
       ) : null}
       {stage === "think" ? <ThinkScreen status={pipeline.status} /> : null}
