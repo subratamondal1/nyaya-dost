@@ -121,6 +121,19 @@ def resolve_voice_language(language_code: object, fallback_language_code: str) -
     return detected_language_code or fallback_language_code
 
 
+def detect_text_language_code(text: str) -> str | None:
+    # Audio-based STT language ID is unreliable for code-switched Indian
+    # speech (legal/financial terms said in English inside a Hindi/Kannada
+    # sentence). Text-based ID on the actual transcribed script is more
+    # robust and overrides a false "en-IN" audio detection.
+    try:
+        detected = sarvam.identify_language(text)
+    except PipelineError:
+        return None
+    language_code: str = str(detected.get("language_code") or "").strip()
+    return language_code or None
+
+
 async def finalize_response(
     verbatim_text: str,
     english_query: str,
@@ -235,7 +248,7 @@ async def analyze_voice(
     if not verbatim_text:
         return no_speech_response(verbatim_text)
     detected_language_code: str = resolve_voice_language(
-        verbatim.get("language_code"),
+        detect_text_language_code(verbatim_text) or verbatim.get("language_code"),
         target_lang_code,
     )
     english_query: str = (
