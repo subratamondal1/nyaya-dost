@@ -221,6 +221,7 @@ export function ConversationScreen({
   const uploadInputRef = useRef<HTMLInputElement>(null);
   const latestTurnRef = useRef<HTMLDivElement>(null);
   const stepsRef = useRef<HTMLDivElement>(null);
+  const autoplayedIdsRef = useRef<Set<string>>(new Set());
 
   useEffect((): void => {
     if (!isRecording) {
@@ -292,12 +293,15 @@ export function ConversationScreen({
               {turns.map(
                 (turn: ConversationTurn, index: number): React.JSX.Element => {
                   const isLatest: boolean = index === turns.length - 1;
+                  const shouldAutoPlay: boolean =
+                    isLatest && !autoplayedIdsRef.current.has(turn.id);
+                  if (shouldAutoPlay) autoplayedIdsRef.current.add(turn.id);
                   return (
                     <div
                       key={turn.id}
                       ref={isLatest ? latestTurnRef : undefined}
                     >
-                      <VerdictCard turn={turn} autoPlay={isLatest} />
+                      <VerdictCard turn={turn} autoPlay={shouldAutoPlay} />
                     </div>
                   );
                 },
