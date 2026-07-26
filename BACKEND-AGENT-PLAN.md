@@ -214,13 +214,13 @@ Every graph state must contain these fields.
 |---|---:|---:|---|
 | Greeting, capability, safety, clarification, unsupported | 1 | 0 | Intent Agent returns its bounded response. |
 | Legal answer accepted on first pass | 5 | 1 | Judge accepts the Advocate draft. |
-| Legal answer repaired by critic | 6 | 2 | Judge accepts or abstains after the repaired draft. |
-| Legal answer repaired by judge | 7 | 2 | Judge accepts the revised draft or abstains. |
-| Any malformed output, timeout, or budget breach | 7 | 2 | Return a localized safe fallback response. |
+| Legal answer repaired by critic | 7 | 2 | Judge accepts or abstains after the repaired draft. |
+| Legal answer repaired by judge | 8 | 2 | Judge accepts the revised draft or abstains. |
+| Any malformed output, timeout, or budget breach | 8 | 2 | Return a localized safe fallback response. |
 
 Rule 1: `agent_steps` increments before every agent node executes.
 
-Rule 2: The graph must check `agent_steps >= 7` before taking any edge. At that limit it must route directly to `safe_abstention`.
+Rule 2: The graph must check `agent_steps >= 8` before taking any edge. At that limit it must route directly to `safe_abstention`.
 
 Rule 3: `draft_count` increments whenever the Legal Advocate Agent generates a draft. If `draft_count >= 2`, neither the critic nor judge may route back to the Advocate Agent.
 
@@ -235,12 +235,12 @@ Intent → Fact → Advocate → Critic → Judge → terminal
                        ↑          │
                        └──────────┘ one critic repair only
 
-Intent → Fact → Advocate → Critic → Judge → Advocate → Judge → terminal
-                                              ↑                 │
-                                              └─────────────────┘ one judge repair only
+Intent → Fact → Advocate → Critic → Judge → Advocate → Critic → Judge → terminal
+                                              ↑                           │
+                                              └───────────────────────────┘ one judge repair only
 
 Any attempt to take a third Advocate edge → safe_abstention
-Any attempt to execute step 8 → safe_abstention
+Any attempt to execute step 9 → safe_abstention
 ```
 
 ## 14. Migration rule
