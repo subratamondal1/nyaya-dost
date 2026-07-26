@@ -1,20 +1,33 @@
 import base64
+from collections.abc import AsyncIterator
 from functools import lru_cache
 from typing import cast
 
+from src.core.api_errors import PipelineError
+from src.core.logger import get_logger
 from src.core.memory import Memory
 from src.core.sarvam import client as sarvam
 from src.modules.legal_notice.features.analyze.citation_sources import (
     source_url_for_act,
 )
-from src.modules.legal_notice.features.analyze.graph import run_agent_graph
+from src.modules.legal_notice.features.analyze.graph import (
+    AgentGraphOutcome,
+    AgentNodeEvent,
+    run_agent_graph,
+    stream_agent_graph,
+)
 from src.modules.legal_notice.features.analyze.schemas import (
     AdviceResponse,
     AnalyzeResponse,
     Citation,
 )
+from src.modules.legal_notice.features.analyze.streaming import (
+    encode_sse,
+    stream_error_payload,
+)
 from src.modules.legal_notice.implementations.retrieval_adapter import RetrievalAdapter
 
+logger = get_logger(__name__)
 MAYURA_CHAR_LIMIT: int = 950
 SIMPLE_RESPONSE_INTENTS: frozenset[str] = frozenset({"greeting", "capability"})
 NO_SPEECH_RESPONSE_HI: str = (
@@ -89,6 +102,18 @@ def finalize_response(
     target_lang_code: str,
 ) -> AnalyzeResponse:
     outcome = run_agent_graph(english_query, session_id, memory, retrieval)
+    return response_from_outcome(
+        outcome=outcome,
+        verbatim_text=verbatim_text,
+        target_lang_code=target_lang_code,
+    )
+
+
+def response_from_outcome(
+    outcome: AgentGraphOutcome,
+    verbatim_text: str,
+    target_lang_code: str,
+) -> AnalyzeResponse:
     if outcome.terminal_reason in SIMPLE_RESPONSE_INTENTS:
         translated_reply, audio_payload_b64 = cached_simple_reply(
             outcome.answer,
@@ -123,6 +148,49 @@ def finalize_response(
             audio_payload_b64=audio_payload_b64,
         ),
     )
+
+
+async def stream_response_from_graph(
+    verbatim_text: str,
+    english_query: str,
+    session_id: str,
+    memory: Memory,
+    retrieval: RetrievalAdapter,
+    target_lang_code: str,
+) -> AsyncIterator[bytes]:
+    active_node: str | None = None
+    graph_complete: bool = False
+    try:
+        async for item in stream_agent_graph(
+            english_query,
+            session_id,
+            memory,
+            retrieval,
+        ):
+            if isinstance(item, AgentNodeEvent):
+                if item.event == "agent_start":
+                    active_node = item.node
+                payload: dict[str, object] = {"node": item.node}
+                if item.detail:
+                    payload["detail"] = item.detail
+                yield encode_sse(item.event, payload)
+                continue
+            graph_complete = True
+            response = response_from_outcome(
+                outcome=item,
+                verbatim_text=verbatim_text,
+                target_lang_code=target_lang_code,
+            )
+            yield encode_sse("result", response.model_dump(mode="json"))
+    except Exception as exc:
+        stage: str = (
+            exc.stage
+            if graph_complete and isinstance(exc, PipelineError)
+            else active_node
+            or (exc.stage if isinstance(exc, PipelineError) else "unknown")
+        )
+        logger.error("stream_pipeline_error", stage=stage, error=str(exc))
+        yield encode_sse("error", stream_error_payload(stage, exc))
 
 
 async def analyze_voice(
@@ -176,3 +244,78 @@ async def analyze_text(
         retrieval=retrieval,
         target_lang_code=target_lang_code,
     )
+
+
+async def analyze_voice_stream(
+    audio_bytes: bytes,
+    session_id: str,
+    memory: Memory,
+    retrieval: RetrievalAdapter,
+    target_lang_code: str = "hi-IN",
+) -> AsyncIterator[bytes]:
+    try:
+        verbatim = sarvam.transcribe_verbatim(audio_bytes)
+        verbatim_text: str = str(verbatim.get("transcript") or "").strip()
+        if not verbatim_text:
+            response = no_speech_response(verbatim_text)
+            yield encode_sse("result", response.model_dump(mode="json"))
+            return
+        detected_language_code: str = resolve_voice_language(
+            verbatim.get("language_code"),
+            target_lang_code,
+        )
+        english_query: str = (
+            verbatim_text
+            if detected_language_code == "en-IN"
+            else str(
+                sarvam.transcribe_translate(audio_bytes)["translated_english_query"]
+            )
+        )
+    except Exception as exc:
+        stage: str = exc.stage if isinstance(exc, PipelineError) else "voice_input"
+        logger.error("stream_pipeline_error", stage=stage, error=str(exc))
+        yield encode_sse("error", stream_error_payload(stage, exc))
+        return
+    async for event in stream_response_from_graph(
+        verbatim_text=verbatim_text,
+        english_query=english_query,
+        session_id=session_id,
+        memory=memory,
+        retrieval=retrieval,
+        target_lang_code=detected_language_code,
+    ):
+        yield event
+
+
+async def analyze_text_stream(
+    query: str,
+    session_id: str,
+    memory: Memory,
+    retrieval: RetrievalAdapter,
+    target_lang_code: str = "hi-IN",
+    source_lang_code: str = "en-IN",
+) -> AsyncIterator[bytes]:
+    try:
+        english_query: str = (
+            query
+            if source_lang_code == "en-IN"
+            else sarvam.translate_text(
+                query,
+                "en-IN",
+                source_lang_code=source_lang_code,
+            )
+        )
+    except Exception as exc:
+        stage: str = exc.stage if isinstance(exc, PipelineError) else "text_input"
+        logger.error("stream_pipeline_error", stage=stage, error=str(exc))
+        yield encode_sse("error", stream_error_payload(stage, exc))
+        return
+    async for event in stream_response_from_graph(
+        verbatim_text=query,
+        english_query=english_query,
+        session_id=session_id,
+        memory=memory,
+        retrieval=retrieval,
+        target_lang_code=target_lang_code,
+    ):
+        yield event
