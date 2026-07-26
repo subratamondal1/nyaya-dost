@@ -60,7 +60,7 @@ def chat_complete(
     user_prompt: str,
     model: str = "sarvam-105b",
     max_tokens: int = 2048,
-    reasoning_effort: str = "low",
+    reasoning_effort: str | None = None,
 ) -> str:
     resp = get_client().chat.completions(
         messages=[
@@ -71,4 +71,8 @@ def chat_complete(
         max_tokens=max_tokens,
         reasoning_effort=reasoning_effort,
     )
-    return resp.choices[0].message.content or ""
+    choice = resp.choices[0]
+    content: str | None = choice.message.content
+    if not content:
+        raise ValueError(f"Sarvam returned no content: {choice.finish_reason}")
+    return content
