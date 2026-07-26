@@ -75,13 +75,14 @@ async def analyze_voice(
 ) -> AnalyzeResponse:
     verbatim = sarvam.transcribe_verbatim(audio_bytes)
     translated = sarvam.transcribe_translate(audio_bytes)
+    detected_language_code: str = str(verbatim.get("language_code") or target_lang_code)
     return finalize_response(
         verbatim_text=str(verbatim["transcript"]),
         english_query=str(translated["translated_english_query"]),
         session_id=session_id,
         memory=memory,
         retrieval=retrieval,
-        target_lang_code=target_lang_code,
+        target_lang_code=detected_language_code,
     )
 
 
