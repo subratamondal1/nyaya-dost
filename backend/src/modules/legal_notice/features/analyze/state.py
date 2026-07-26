@@ -21,7 +21,9 @@ class IntentDecision(BaseModel):
 class CaseFacts(BaseModel):
     lender_name: str | None = None
     loan_amount: str | None = None
+    interest_rate: str | None = None
     threat_type: str | None = None
+    contact_timing: str | None = None
     missing_information: list[str] = Field(default_factory=list)
 
 

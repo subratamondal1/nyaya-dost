@@ -69,3 +69,9 @@ def test_parser_extracts_json_from_surrounding_text() -> None:
         CaseFacts,
     )
     assert result == CaseFacts()
+
+
+def test_case_facts_allow_rate_without_principal_amount() -> None:
+    facts = CaseFacts(interest_rate="1% per day")
+    assert facts.loan_amount is None
+    assert facts.interest_rate == "1% per day"

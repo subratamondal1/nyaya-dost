@@ -1,5 +1,6 @@
 import orjson
 
+from src.core.api_errors import PipelineError
 from src.modules.legal_notice.features.analyze.agents.parsing import (
     StructuredOutputError,
     complete_structured,
@@ -7,7 +8,12 @@ from src.modules.legal_notice.features.analyze.agents.parsing import (
 from src.modules.legal_notice.features.analyze.state import CritiqueDecision, LegalDraft
 
 CRITIC_PROMPT: str = """Audit a legal draft against the supplied statutory excerpts.
-Reject the draft if any material claim has no citation, a citation does not support its claim, a missing qualification changes the answer, or the evidence is insufficient.
+Require every legal conclusion to be supported by an exact citation_string from the excerpts.
+Treat the user's reported facts as allegations that do not need citations.
+Allow clearly labelled practical safety, verification, evidence-preservation, and clarification steps without citations when they are not presented as legal requirements.
+Mark the draft sufficient when it gives at least one materially useful supported legal point, removes unsupported legal conclusions, states important qualifications, and identifies what remains unanswered.
+Do not reject a qualified partial answer merely because the excerpts cannot resolve the entire question.
+Reject unsupported conclusions about criminal liability, extortion, enforceability, police authority, interest legality, or court procedure.
 Return strict JSON only.
 Schema: {"sufficient":bool,"defects":[string],"repair_instructions":[string]}"""
 
@@ -25,9 +31,9 @@ def critique_draft(
             CRITIC_PROMPT,
             user_prompt,
             CritiqueDecision,
-            max_tokens=1536,
+            max_tokens=2560,
         )
-    except StructuredOutputError:
+    except (StructuredOutputError, PipelineError):
         return CritiqueDecision(
             sufficient=False,
             defects=["Structured evidence critique unavailable"],

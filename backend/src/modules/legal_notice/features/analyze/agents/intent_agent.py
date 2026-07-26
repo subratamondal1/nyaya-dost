@@ -1,3 +1,4 @@
+from src.core.api_errors import PipelineError
 from src.modules.legal_notice.features.analyze.agents.parsing import (
     StructuredOutputError,
     complete_structured,
@@ -59,6 +60,12 @@ LEGAL_QUERY_PHRASES: tuple[str, ...] = (
 
 def classify_intent(english_query: str, recent_history: str) -> IntentDecision:
     normalized_query: str = " ".join(english_query.lower().strip().split())
+    has_urgent_safety_signal: bool = any(
+        phrase in normalized_query for phrase in URGENT_SAFETY_PHRASES
+    )
+    has_legal_signal: bool = any(
+        phrase in normalized_query for phrase in LEGAL_QUERY_PHRASES
+    )
     if normalized_query in GREETING_MESSAGES:
         return IntentDecision(
             intent="greeting",
@@ -75,7 +82,15 @@ def classify_intent(english_query: str, recent_history: str) -> IntentDecision:
             urgency="normal",
             reason="deterministic_capability",
         )
-    if any(phrase in normalized_query for phrase in URGENT_SAFETY_PHRASES):
+    if has_urgent_safety_signal and has_legal_signal:
+        return IntentDecision(
+            intent="legal_question",
+            needs_retrieval=True,
+            needs_clarification=False,
+            urgency="urgent",
+            reason="deterministic_urgent_legal_query",
+        )
+    if has_urgent_safety_signal:
         return IntentDecision(
             intent="urgent_safety",
             needs_retrieval=False,
@@ -83,7 +98,7 @@ def classify_intent(english_query: str, recent_history: str) -> IntentDecision:
             urgency="urgent",
             reason="deterministic_urgent_safety",
         )
-    if any(phrase in normalized_query for phrase in LEGAL_QUERY_PHRASES):
+    if has_legal_signal:
         return IntentDecision(
             intent="legal_question",
             needs_retrieval=True,
@@ -97,9 +112,9 @@ def classify_intent(english_query: str, recent_history: str) -> IntentDecision:
             INTENT_PROMPT,
             user_prompt,
             IntentDecision,
-            max_tokens=512,
+            max_tokens=1536,
         )
-    except StructuredOutputError:
+    except (StructuredOutputError, PipelineError):
         return IntentDecision(
             intent="clarification",
             needs_retrieval=False,

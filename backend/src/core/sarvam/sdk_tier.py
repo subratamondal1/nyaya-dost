@@ -8,7 +8,10 @@ _client: SarvamAI | None = None
 def get_client() -> SarvamAI:
     global _client
     if _client is None:
-        _client = SarvamAI(api_subscription_key=settings.sarvam_api_key)
+        _client = SarvamAI(
+            api_subscription_key=settings.sarvam_api_key,
+            timeout=240.0,
+        )
     return _client
 
 
@@ -60,7 +63,7 @@ def chat_complete(
     user_prompt: str,
     model: str = "sarvam-105b",
     max_tokens: int = 2048,
-    reasoning_effort: str | None = None,
+    reasoning_effort: str | None = "low",
 ) -> str:
     resp = get_client().chat.completions(
         messages=[

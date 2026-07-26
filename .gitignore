@@ -19,3 +19,4 @@ frontend/.next/
 frontend/tsconfig.tsbuildinfo
 
 .DS_Store
+experiments/

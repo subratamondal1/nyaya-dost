@@ -1,5 +1,6 @@
 import orjson
 
+from src.core.api_errors import PipelineError
 from src.modules.legal_notice.features.analyze.agents.parsing import (
     StructuredOutputError,
     complete_structured,
@@ -11,8 +12,14 @@ from src.modules.legal_notice.features.analyze.state import (
 )
 
 ADVOCATE_PROMPT: str = """You are an Indian legal first-responder.
-Use only the supplied statutory excerpts. Do not make a legal claim unless its citation_id appears in the supplied excerpts.
-If evidence is incomplete, state exactly what is missing.
+Use only the supplied statutory excerpts for legal claims.
+Use exact citation_string values from the excerpts in every claim citation_ids field. Never use chunk_id values as citation IDs.
+Separate the user's reported facts from legal conclusions. Do not describe conduct as lawful, standard, criminal, coercive, or extortion unless an excerpt directly supports that conclusion.
+For a rate-only question, reason from the stated rate without requiring a principal amount. You may show transparent arithmetic such as a simple annualized rate, but label it as arithmetic rather than a legal conclusion and do not decide legality from the rate alone.
+When the user reports an immediate threat of death or physical harm alongside a legal issue, lead with concise practical safety guidance, then provide the supported legal analysis and focused next steps. Do not let the safety guidance replace the legal analysis.
+Return every useful supported legal point even when the excerpts cannot answer the whole question.
+You may give clearly labelled practical safety, verification, evidence-preservation, and clarification steps without citations, but do not present them as legal requirements.
+If evidence is incomplete, state exactly what is missing and ask a focused follow-up question.
 Return strict JSON only.
 Schema: {"draft_answer":string,"claims":[{"claim":string,"citation_ids":[string],"evidence_strength":"direct|contextual|insufficient"}],"missing_information":[string],"answer_scope":string}"""
 
@@ -36,9 +43,9 @@ def draft_legal_answer(
             ADVOCATE_PROMPT,
             user_prompt,
             LegalDraft,
-            max_tokens=2048,
+            max_tokens=3072,
         )
-    except StructuredOutputError:
+    except (StructuredOutputError, PipelineError):
         return LegalDraft(
             draft_answer="The available evidence could not be assessed reliably.",
             claims=[

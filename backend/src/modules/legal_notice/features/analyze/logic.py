@@ -1,4 +1,7 @@
+import asyncio
 import base64
+import io
+import wave
 from collections.abc import AsyncIterator
 from functools import lru_cache
 from typing import cast
@@ -29,6 +32,7 @@ from src.modules.legal_notice.implementations.retrieval_adapter import Retrieval
 
 logger = get_logger(__name__)
 MAYURA_CHAR_LIMIT: int = 950
+TTS_CHAR_LIMIT: int = 2000
 SIMPLE_RESPONSE_INTENTS: frozenset[str] = frozenset({"greeting", "capability"})
 NO_SPEECH_RESPONSE_HI: str = (
     "नमस्ते। मैं लीगल फ्रेंड हूँ। मैं आपकी कैसे मदद कर सकती हूँ? मैं ऋण नोटिस, "
@@ -37,22 +41,46 @@ NO_SPEECH_RESPONSE_HI: str = (
 )
 
 
-def translate_for_speech(text: str, target_lang_code: str) -> str:
+def chunk_by_sentence(text: str, limit: int) -> list[str]:
     sentences: list[str] = text.replace("\n", " ").split(". ")
     chunks: list[str] = []
     buffer: str = ""
     for sentence in sentences:
         piece: str = sentence if sentence.endswith((".", "!", "?")) else sentence + "."
-        if buffer and len(buffer) + len(piece) > MAYURA_CHAR_LIMIT:
+        if buffer and len(buffer) + len(piece) > limit:
             chunks.append(buffer.strip())
             buffer = ""
         buffer += " " + piece
     if buffer.strip():
         chunks.append(buffer.strip())
+    return chunks
+
+
+def translate_for_speech(text: str, target_lang_code: str) -> str:
+    chunks: list[str] = chunk_by_sentence(text, MAYURA_CHAR_LIMIT)
     translated_chunks: list[str] = [
         sarvam.translate_text(chunk, target_lang_code) for chunk in chunks
     ]
     return " ".join(translated_chunks)
+
+
+def synthesize_speech(text: str, target_lang_code: str) -> bytes:
+    chunks: list[str] = chunk_by_sentence(text, TTS_CHAR_LIMIT) or [text]
+    audio_chunks: list[bytes] = [sarvam.speak(chunk, target_lang_code) for chunk in chunks]
+    if len(audio_chunks) == 1:
+        return audio_chunks[0]
+    with wave.open(io.BytesIO(audio_chunks[0]), "rb") as first_wav:
+        params = first_wav.getparams()
+        frames: list[bytes] = [first_wav.readframes(first_wav.getnframes())]
+    for audio_chunk in audio_chunks[1:]:
+        with wave.open(io.BytesIO(audio_chunk), "rb") as chunk_wav:
+            frames.append(chunk_wav.readframes(chunk_wav.getnframes()))
+    output = io.BytesIO()
+    with wave.open(output, "wb") as merged_wav:
+        merged_wav.setparams(params)
+        for frame in frames:
+            merged_wav.writeframes(frame)
+    return output.getvalue()
 
 
 @lru_cache(maxsize=32)
@@ -63,14 +91,14 @@ def cached_simple_reply(answer: str, target_lang_code: str) -> tuple[str, str]:
         else translate_for_speech(answer, target_lang_code)
     )
     audio_payload_b64: str = base64.b64encode(
-        sarvam.speak(translated_reply, target_lang_code)
+        synthesize_speech(translated_reply, target_lang_code)
     ).decode()
     return translated_reply, audio_payload_b64
 
 
 @lru_cache(maxsize=1)
 def cached_no_speech_reply() -> str:
-    return base64.b64encode(sarvam.speak(NO_SPEECH_RESPONSE_HI, "hi-IN")).decode()
+    return base64.b64encode(synthesize_speech(NO_SPEECH_RESPONSE_HI, "hi-IN")).decode()
 
 
 def no_speech_response(verbatim_text: str) -> AnalyzeResponse:
@@ -93,7 +121,7 @@ def resolve_voice_language(language_code: object, fallback_language_code: str) -
     return detected_language_code or fallback_language_code
 
 
-def finalize_response(
+async def finalize_response(
     verbatim_text: str,
     english_query: str,
     session_id: str,
@@ -101,7 +129,9 @@ def finalize_response(
     retrieval: RetrievalAdapter,
     target_lang_code: str,
 ) -> AnalyzeResponse:
-    outcome = run_agent_graph(english_query, session_id, memory, retrieval)
+    outcome = await asyncio.to_thread(
+        run_agent_graph, english_query, session_id, memory, retrieval
+    )
     return response_from_outcome(
         outcome=outcome,
         verbatim_text=verbatim_text,
@@ -126,7 +156,7 @@ def response_from_outcome(
             else translate_for_speech(outcome.answer, target_lang_code)
         )
         audio_payload_b64 = base64.b64encode(
-            sarvam.speak(translated_reply, target_lang_code)
+            synthesize_speech(translated_reply, target_lang_code)
         ).decode()
     return AnalyzeResponse(
         summary_card=translated_reply,
@@ -213,7 +243,7 @@ async def analyze_voice(
         if detected_language_code == "en-IN"
         else str(sarvam.transcribe_translate(audio_bytes)["translated_english_query"])
     )
-    return finalize_response(
+    return await finalize_response(
         verbatim_text=verbatim_text,
         english_query=english_query,
         session_id=session_id,
@@ -236,7 +266,7 @@ async def analyze_text(
         if source_lang_code == "en-IN"
         else sarvam.translate_text(query, "en-IN", source_lang_code=source_lang_code)
     )
-    return finalize_response(
+    return await finalize_response(
         verbatim_text=query,
         english_query=english_query,
         session_id=session_id,
