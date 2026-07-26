@@ -28,6 +28,22 @@ CAPABILITY_PHRASES: tuple[str, ...] = (
     "what is legalfriend",
     "about this app",
 )
+LEGAL_QUERY_PHRASES: tuple[str, ...] = (
+    "legal notice",
+    "court notice",
+    "section ",
+    "cheque",
+    "dishonour",
+    "dishonored",
+    "loan",
+    "lender",
+    "recovery agent",
+    "criminal case",
+    "rbi",
+    "repayment",
+    "debt",
+    "emi",
+)
 
 
 def classify_intent(english_query: str, recent_history: str) -> IntentDecision:
@@ -47,6 +63,14 @@ def classify_intent(english_query: str, recent_history: str) -> IntentDecision:
             needs_clarification=False,
             urgency="normal",
             reason="deterministic_capability",
+        )
+    if any(phrase in normalized_query for phrase in LEGAL_QUERY_PHRASES):
+        return IntentDecision(
+            intent="legal_question",
+            needs_retrieval=True,
+            needs_clarification=False,
+            urgency="normal",
+            reason="deterministic_legal_query",
         )
     user_prompt: str = f"Recent conversation:\n{recent_history or 'none'}\n\nUser message:\n{english_query}"
     raw: str = sarvam.chat_complete(
