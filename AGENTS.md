@@ -188,7 +188,7 @@ Minimal, scoped to the hackathon window — see `server.md`'s "Testing" section.
 
 ## Things easy to miss
 
-- **CORS is not optional here** — frontend and backend are genuinely separate origins (no Next.js proxy), so `core/security.py` must explicitly allow the frontend's dev/demo origin or every request silently fails in the browser console, not the terminal.
+- **CORS is not optional here** — set `CORS_EXTRA_ORIGINS` in `backend/.env` (JSON array) for the LAN-phone demo IP, or every request silently fails in the browser console, not the terminal. Full contract: `docs/api-contract.md`.
 - **iOS Safari's microphone/autoplay permission model is stricter than Android Chrome** — test the actual demo phone's browser specifically, not just "a phone." A permission prompt appearing mid-demo, un-rehearsed, is a real failure mode.
 - **`DEMO_MODE`'s cache needs to be populated before it can save you** — it only works if the locked-in demo document has been run through the real pipeline at least once during the validation window. An empty cache is not a fallback.
 - **Timestamps in logs should be local time (IST), not UTC** — you're debugging live, at a specific wall-clock moment, not correlating against a server fleet in another timezone.
