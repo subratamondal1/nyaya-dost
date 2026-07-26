@@ -227,7 +227,7 @@ export function ConversationScreen({
       const target: HTMLDivElement | null = isThinking
         ? stepsRef.current
         : latestTurnRef.current;
-      target?.scrollIntoView({ behavior: "smooth", block: "start" });
+      target?.scrollIntoView({ behavior: "auto", block: "start" });
     }
   }, [isRecording, isThinking]);
 
@@ -236,7 +236,7 @@ export function ConversationScreen({
     const container: HTMLDivElement | null = stepsRef.current;
     if (!container) return undefined;
     const observer: ResizeObserver = new ResizeObserver((): void => {
-      container.scrollIntoView({ behavior: "smooth", block: "end" });
+      container.scrollIntoView({ behavior: "auto", block: "end" });
     });
     observer.observe(container);
     return (): void => observer.disconnect();
