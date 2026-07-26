@@ -2,18 +2,19 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-import type { AnalyzeResponse } from "@/features/legal-notice-flow/schemas/analyze.schema";
-import { ApiError, analyzeAudio } from "@/shared/lib/api-client";
+import type { ConversationTurn } from "@/features/legal-notice-flow/types";
+import { ApiError, analyzeAudio, toAudioUrl } from "@/shared/lib/api-client";
 
 type PipelineState = {
   readonly isLoading: boolean;
   readonly status: string;
-  readonly result: AnalyzeResponse | null;
+  readonly turns: readonly ConversationTurn[];
   readonly error: string | null;
 };
 
 export type AnalyzePipeline = PipelineState & {
   readonly submit: (audio: Blob, sessionId: string) => Promise<void>;
+  readonly reset: () => void;
 };
 
 const loadingStatuses: readonly string[] = [
@@ -22,13 +23,15 @@ const loadingStatuses: readonly string[] = [
   "Preparing a clear answer…",
 ];
 
+const initialState: PipelineState = {
+  isLoading: false,
+  status: loadingStatuses[0],
+  turns: [],
+  error: null,
+};
+
 export function useAnalyzePipeline(): AnalyzePipeline {
-  const [state, setState] = useState<PipelineState>({
-    isLoading: false,
-    status: loadingStatuses[0],
-    result: null,
-    error: null,
-  });
+  const [state, setState] = useState<PipelineState>(initialState);
 
   useEffect((): (() => void) | undefined => {
     if (!state.isLoading) return undefined;
@@ -47,35 +50,53 @@ export function useAnalyzePipeline(): AnalyzePipeline {
 
   const submit = useCallback(
     async (audio: Blob, sessionId: string): Promise<void> => {
-      setState({
-        isLoading: true,
-        status: loadingStatuses[0],
-        result: null,
-        error: null,
-      });
-      try {
-        const result: AnalyzeResponse = await analyzeAudio(audio, sessionId);
-        setState({
-          isLoading: false,
+      setState(
+        (current: PipelineState): PipelineState => ({
+          ...current,
+          isLoading: true,
           status: loadingStatuses[0],
-          result,
           error: null,
-        });
+        }),
+      );
+      try {
+        const result = await analyzeAudio(audio, sessionId);
+        const turn: ConversationTurn = {
+          id: crypto.randomUUID(),
+          result,
+          audioUrl: toAudioUrl(result.advice.audio_payload_b64),
+        };
+        setState(
+          (current: PipelineState): PipelineState => ({
+            isLoading: false,
+            status: loadingStatuses[0],
+            turns: [...current.turns, turn],
+            error: null,
+          }),
+        );
       } catch (error: unknown) {
         const message: string =
           error instanceof ApiError
             ? error.userMessage
             : "Something went wrong. Please try again.";
-        setState({
-          isLoading: false,
-          status: loadingStatuses[0],
-          result: null,
-          error: message,
-        });
+        setState(
+          (current: PipelineState): PipelineState => ({
+            ...current,
+            isLoading: false,
+            status: loadingStatuses[0],
+            error: message,
+          }),
+        );
       }
     },
     [],
   );
 
-  return { ...state, submit };
+  const reset = useCallback((): void => {
+    for (const turn of state.turns) {
+      if (turn.audioUrl) URL.revokeObjectURL(turn.audioUrl);
+    }
+    setState(initialState);
+  }, [state.turns]);
+
+  return { ...state, submit, reset };
 }

@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { toAudioUrl } from "@/shared/lib/api-client";
 import { ArriveScreen } from "./components/ArriveScreen";
 import { ChooseScreen } from "./components/ChooseScreen";
 import { KnowScreen } from "./components/KnowScreen";
@@ -24,26 +23,16 @@ function getSessionId(): string {
 export function LegalNoticeFlow(): React.JSX.Element {
   const [stage, setStage] = useState<FlowStage>("arrive");
   const [sessionId, setSessionId] = useState<string | null>(null);
-  const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const recorder = useRecorder();
   const pipeline = useAnalyzePipeline();
 
   useEffect((): void => setSessionId(getSessionId()), []);
 
-  useEffect((): undefined | (() => void) => {
-    if (!pipeline.result) return undefined;
-    const nextAudioUrl: string = toAudioUrl(
-      pipeline.result.advice.audio_payload_b64,
-    );
-    setAudioUrl(nextAudioUrl);
-    return (): void => URL.revokeObjectURL(nextAudioUrl);
-  }, [pipeline.result]);
-
   useEffect((): void => {
     if (pipeline.isLoading) setStage("think");
-    if (pipeline.result) setStage("know");
+    if (pipeline.turns.length > 0 && !pipeline.isLoading) setStage("know");
     if (pipeline.error) setStage("listen");
-  }, [pipeline.error, pipeline.isLoading, pipeline.result]);
+  }, [pipeline.error, pipeline.isLoading, pipeline.turns.length]);
 
   const handleRecord = async (): Promise<void> => {
     if (recorder.state !== "recording") {
@@ -63,7 +52,7 @@ export function LegalNoticeFlow(): React.JSX.Element {
     const nextSessionId: string = crypto.randomUUID();
     localStorage.setItem(sessionStorageKey, nextSessionId);
     setSessionId(nextSessionId);
-    setAudioUrl(null);
+    pipeline.reset();
     setStage("arrive");
   };
 
@@ -80,10 +69,9 @@ export function LegalNoticeFlow(): React.JSX.Element {
         />
       ) : null}
       {stage === "think" ? <ThinkScreen status={pipeline.status} /> : null}
-      {stage === "know" && pipeline.result ? (
+      {stage === "know" && pipeline.turns.length > 0 ? (
         <KnowScreen
-          result={pipeline.result}
-          audioUrl={audioUrl}
+          turns={pipeline.turns}
           onContinue={(): void => setStage("choose")}
           onRestart={restart}
         />
