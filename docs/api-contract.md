@@ -9,7 +9,7 @@ POST /api/v1/analyze/voice   — multipart audio, the real product path
 POST /api/v1/analyze/text    — JSON text, same orchestration, no STT
 ```
 
-Both share one pipeline (`run_pipeline` in `logic.py`) and return the identical response shape below. `analyze/text` exists to test/debug the retrieval→reasoning→translate→TTS chain without recording audio each time — frontend should build against `analyze/voice`.
+Both share one pipeline (`finalize_response` in `logic.py`) and return the identical response shape below. `analyze/text` exists to test and debug the retrieval, reasoning, translation, and TTS chain without recording audio each time. Frontend should build against `analyze/voice`.
 
 ## Request — `POST /api/v1/analyze/voice`, multipart/form-data
 
@@ -104,3 +104,4 @@ For LAN-phone demo testing, backend sets `CORS_EXTRA_ORIGINS` in `backend/.env` 
 | 2026-07-26 | `POST /api/v1/analyze/text` | Passed | HTTP 200. Validated non-empty `summary_card`, `citations`, and every `advice` field, including audio bytes. |
 | 2026-07-26 | `POST /api/v1/analyze/voice` without `audio` | Passed | HTTP 422. FastAPI enforces the required multipart audio field. |
 | 2026-07-26 | Frontend voice route | Corrected | Frontend now calls `/api/v1/analyze/voice`. The prior `/api/v1/analyze` route caused the user-visible generic error. |
+| 2026-07-26 | Current-source text greeting graph | Passed | `Hi` reached the deterministic greeting branch in one agent step, returned no citations, and did not invoke retrieval. |
