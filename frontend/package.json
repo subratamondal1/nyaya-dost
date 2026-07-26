@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "check": "biome check . && tsc --noEmit",
+    "check": "biome check src package.json next.config.ts postcss.config.mjs biome.json tsconfig.json && tsc --noEmit",
     "format": "biome format --write ."
   },
   "dependencies": {
