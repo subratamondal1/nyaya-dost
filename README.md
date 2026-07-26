@@ -12,6 +12,19 @@ No typing, no forms, no reading English legal text. Speak the situation in Hindi
 
 *Real end-to-end run: a spoken question ("A recovery agent called me at midnight and said I would be sent to jail if I do not pay interest at 1% per day on my loan...") goes through the full multi-agent pipeline and comes back as a cited, spoken answer.*
 
+## Screenshots
+
+| Home | Ready to record | Agent pipeline running | Grounded, spoken answer |
+|---|---|---|---|
+| <img src="docs/assets/screenshot-arrive-light.png" width="200" alt="Home screen, light mode" /> | <img src="docs/assets/screenshot-listening.png" width="200" alt="Ready to record" /> | <img src="docs/assets/screenshot-thinking.png" width="200" alt="Multi-agent pipeline running" /> | <img src="docs/assets/screenshot-answer.png" width="200" alt="Grounded, cited legal answer" /> |
+
+Light and dark mode are both fully supported:
+
+<p>
+  <img src="docs/assets/screenshot-arrive-light.png" width="220" alt="Light mode" />
+  <img src="docs/assets/screenshot-arrive-dark.png" width="220" alt="Dark mode" />
+</p>
+
 ## How it works
 
 A LangGraph multi-agent pipeline:
@@ -36,3 +49,38 @@ The final answer is translated and spoken back via Sarvam TTS, chunked to respec
 - `frontend/` — Next.js voice-first PWA
 - `legal-corpus/` — source statutes + chunking pipeline
 - `docs/assets/` — demo media
+
+## Run locally with Docker Compose
+
+1. Add a real `SARVAM_API_KEY` to `backend/.env`:
+
+   ```dotenv
+   SARVAM_API_KEY=your-key-here
+   ```
+
+2. Build and start the complete app:
+
+   ```bash
+   docker compose up --build
+   ```
+
+3. Open `http://localhost:3000`. The FastAPI service is available at
+   `http://localhost:8000`, with health checks at `/healthz` and `/readyz`.
+
+The first backend startup downloads the embedding models and builds the embedded Qdrant
+index, so it takes longer than later starts. Docker volumes persist the model cache,
+Qdrant index, and SQLite conversation memory across restarts.
+
+To stop the app, press `Ctrl+C`, then run:
+
+```bash
+docker compose down
+```
+
+For access from another device on the same network, build with the laptop's LAN address:
+
+```bash
+NEXT_PUBLIC_API_BASE_URL=http://YOUR_LAN_IP:8000 docker compose up --build
+```
+
+Add `http://YOUR_LAN_IP:3000` to `CORS_EXTRA_ORIGINS` in `backend/.env` as a JSON array.
