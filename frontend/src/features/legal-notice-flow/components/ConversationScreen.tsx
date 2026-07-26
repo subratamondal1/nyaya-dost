@@ -1,17 +1,21 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import type {
   AnalyzeResponse,
-  Citation,
+  Citation as CitationType,
 } from "@/features/legal-notice-flow/schemas/analyze.schema";
 import type { ConversationTurn } from "@/features/legal-notice-flow/types";
 import { useCanUseLiveCamera } from "@/shared/hooks/useCanUseLiveCamera";
+import { rehypeCitations } from "@/shared/lib/rehypeCitations";
 import { CameraCapture } from "@/shared/ui/CameraCapture";
+import { Citation } from "@/shared/ui/Citation";
 import {
   CameraIcon,
   MicIcon,
-  PlusIcon,
   SpeakerIcon,
   StopIcon,
   UploadIcon,
@@ -27,13 +31,22 @@ type ConversationScreenProps = {
   readonly onRecord: () => void;
   readonly onCameraCapture: (image: Blob) => void;
   readonly onFileUpload: (image: Blob) => void;
-  readonly onRestart: () => void;
 };
 
 function splitHeadline(text: string): { headline: string; body: string } {
   const match = text.match(/^(.*?[.!?।])(\s|$)/);
-  if (!match) return { headline: text, body: "" };
-  return { headline: match[1], body: text.slice(match[0].length).trim() };
+  if (!match) return { headline: text.replace(/^[#*\s]+/, ""), body: "" };
+  return {
+    headline: match[1].replace(/^[#*\s]+/, ""),
+    body: text.slice(match[0].length).trim(),
+  };
+}
+
+function citeIndex(children: ReactNode): number {
+  const raw: string = Array.isArray(children)
+    ? children.join("")
+    : String(children ?? "");
+  return Number.parseInt(raw, 10);
 }
 
 function VerdictCard({
@@ -47,7 +60,7 @@ function VerdictCard({
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const result: AnalyzeResponse = turn.result;
   const { headline, body } = splitHeadline(result.advice.transcript);
-  const topCitation: Citation | undefined = result.citations[0];
+  const topCitation: CitationType | undefined = result.citations[0];
 
   useEffect((): void => {
     if (autoPlay) {
@@ -89,7 +102,27 @@ function VerdictCard({
             </button>
           ) : null}
         </div>
-        {body ? <p className="verdict-body">{body}</p> : null}
+        {body ? (
+          <div className="verdict-body">
+            <ReactMarkdown
+              remarkPlugins={[remarkGfm]}
+              rehypePlugins={[rehypeCitations]}
+              components={{
+                cite({ children }) {
+                  const index: number = citeIndex(children);
+                  return (
+                    <Citation
+                      index={index}
+                      source={result.citations[index - 1]}
+                    />
+                  );
+                },
+              }}
+            >
+              {body}
+            </ReactMarkdown>
+          </div>
+        ) : null}
         {topCitation ? (
           <p className="verdict-citation">{topCitation.citation_string}</p>
         ) : null}
@@ -108,7 +141,7 @@ function VerdictCard({
             <summary>Full citations ({result.citations.length})</summary>
             <div className="citations">
               {result.citations.map(
-                (citation: Citation): React.JSX.Element => (
+                (citation: CitationType): React.JSX.Element => (
                   <article
                     className="citation"
                     key={`${citation.citation_string}-${citation.score}`}
@@ -135,7 +168,6 @@ export function ConversationScreen({
   onRecord,
   onCameraCapture,
   onFileUpload,
-  onRestart,
 }: ConversationScreenProps): React.JSX.Element {
   const canUseLiveCamera = useCanUseLiveCamera();
   const [cameraOpen, setCameraOpen] = useState<boolean>(false);
@@ -250,14 +282,6 @@ export function ConversationScreen({
           aria-label="Upload a photo"
         >
           <UploadIcon className="icon-sm" />
-        </button>
-        <button
-          type="button"
-          className="upload-control"
-          onClick={onRestart}
-          aria-label="Start a new conversation"
-        >
-          <PlusIcon className="icon-sm" />
         </button>
       </div>
       <div className="recording-progress" />

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BackIcon } from "@/shared/ui/icons";
+import { BackIcon, PlusIcon } from "@/shared/ui/icons";
 import { ThemeToggle } from "@/shared/ui/ThemeToggle";
 import { ArriveScreen } from "./components/ArriveScreen";
 import { ConversationScreen } from "./components/ConversationScreen";
@@ -70,6 +70,16 @@ export function LegalNoticeFlow(): React.JSX.Element {
         </button>
       ) : null}
       <div className="chrome-right">
+        {stage === "conversation" && pipeline.turns.length > 0 ? (
+          <button
+            type="button"
+            className="chrome-globe"
+            onClick={restart}
+            aria-label="Start a new conversation"
+          >
+            <PlusIcon className="icon-sm" />
+          </button>
+        ) : null}
         <ThemeToggle />
       </div>
 
@@ -91,7 +101,6 @@ export function LegalNoticeFlow(): React.JSX.Element {
           onRecord={(): void => void handleRecord()}
           onCameraCapture={(image: Blob): void => setDocumentImage(image)}
           onFileUpload={(image: Blob): void => setDocumentImage(image)}
-          onRestart={restart}
         />
       ) : null}
     </main>

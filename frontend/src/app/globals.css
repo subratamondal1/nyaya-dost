@@ -632,10 +632,60 @@ button {
   line-height: 1.2;
 }
 .verdict-body {
-  margin: 0;
   color: var(--muted);
   font-size: 0.95rem;
   line-height: 1.6;
+}
+.verdict-body p {
+  margin: 0 0 0.85rem;
+}
+.verdict-body p:last-child {
+  margin-bottom: 0;
+}
+.verdict-body h1,
+.verdict-body h2,
+.verdict-body h3,
+.verdict-body h4 {
+  margin: 1rem 0 0.4rem;
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 700;
+}
+.verdict-body h1:first-child,
+.verdict-body h2:first-child,
+.verdict-body h3:first-child,
+.verdict-body h4:first-child {
+  margin-top: 0;
+}
+.verdict-body strong {
+  color: var(--ink);
+}
+.verdict-body ul,
+.verdict-body ol {
+  margin: 0 0 0.85rem;
+  padding-left: 1.25rem;
+}
+.verdict-body li {
+  margin-bottom: 0.35rem;
+}
+.verdict-body blockquote {
+  margin: 0.5rem 0;
+  padding-left: 0.85rem;
+  border-left: 2px solid var(--hair-strong);
+  color: var(--faint);
+}
+.citation-marker {
+  display: inline-block;
+  margin: 0 0.15rem;
+  padding: 0 0.3rem;
+  border-radius: 0.35rem;
+  background: var(--surface);
+  border: 1px solid var(--hair);
+  color: var(--ink);
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
 }
 .verdict-citation {
   margin: 0;
