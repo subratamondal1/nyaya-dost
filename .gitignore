@@ -20,3 +20,4 @@ frontend/tsconfig.tsbuildinfo
 
 .DS_Store
 experiments/
+demo_recordings/
