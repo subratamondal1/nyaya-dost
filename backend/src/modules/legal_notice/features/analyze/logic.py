@@ -4,6 +4,9 @@ from typing import cast
 
 from src.core.memory import Memory
 from src.core.sarvam import client as sarvam
+from src.modules.legal_notice.features.analyze.citation_sources import (
+    source_url_for_act,
+)
 from src.modules.legal_notice.features.analyze.graph import run_agent_graph
 from src.modules.legal_notice.features.analyze.schemas import (
     AdviceResponse,
@@ -104,7 +107,10 @@ def finalize_response(
         summary_card=translated_reply,
         citations=[
             Citation(
+                chunk_id=str(citation["chunk_id"]),
                 citation_string=str(citation["citation_string"]),
+                source_title=str(citation["act"]),
+                source_url=source_url_for_act(str(citation["act"])),
                 content=str(citation["content"]),
                 score=float(cast(str | int | float, citation["score"])),
             )

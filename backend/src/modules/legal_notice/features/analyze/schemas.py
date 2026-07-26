@@ -8,7 +8,10 @@ class AnalyzeTextRequest(BaseModel):
 
 
 class Citation(BaseModel):
+    chunk_id: str
     citation_string: str
+    source_title: str
+    source_url: str
     content: str
     score: float
 
