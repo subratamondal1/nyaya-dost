@@ -131,7 +131,6 @@ export function LegalNoticeFlow(): React.JSX.Element {
           turns={pipeline.turns}
           isRecording={recorder.state === "recording"}
           isThinking={pipeline.isLoading}
-          thinkingStatus={pipeline.status}
           error={recorder.error ?? pipeline.error}
           elapsedSeconds={recorder.elapsedSeconds}
           maxRecordingSeconds={MAX_RECORDING_SECONDS}

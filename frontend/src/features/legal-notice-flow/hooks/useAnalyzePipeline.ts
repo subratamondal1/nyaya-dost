@@ -7,7 +7,6 @@ import { ApiError, analyzeAudio, toAudioUrl } from "@/shared/lib/api-client";
 
 type PipelineState = {
   readonly isLoading: boolean;
-  readonly status: string;
   readonly turns: readonly ConversationTurn[];
   readonly error: string | null;
 };
@@ -18,15 +17,8 @@ export type AnalyzePipeline = PipelineState & {
   readonly clearError: () => void;
 };
 
-const loadingStatuses: readonly string[] = [
-  "Listening to your question…",
-  "Checking the applicable law…",
-  "Preparing a clear answer…",
-];
-
 const initialState: PipelineState = {
   isLoading: false,
-  status: loadingStatuses[0],
   turns: [],
   error: null,
 };
@@ -34,21 +26,6 @@ const initialState: PipelineState = {
 export function useAnalyzePipeline(): AnalyzePipeline {
   const [state, setState] = useState<PipelineState>(initialState);
   const abortRef = useRef<AbortController | null>(null);
-
-  useEffect((): (() => void) | undefined => {
-    if (!state.isLoading) return undefined;
-    let index: number = 0;
-    const intervalId: ReturnType<typeof setInterval> = setInterval((): void => {
-      index = (index + 1) % loadingStatuses.length;
-      setState(
-        (current: PipelineState): PipelineState => ({
-          ...current,
-          status: loadingStatuses[index],
-        }),
-      );
-    }, 1300);
-    return (): void => clearInterval(intervalId);
-  }, [state.isLoading]);
 
   useEffect((): (() => void) => {
     return (): void => abortRef.current?.abort();
@@ -64,7 +41,6 @@ export function useAnalyzePipeline(): AnalyzePipeline {
         (current: PipelineState): PipelineState => ({
           ...current,
           isLoading: true,
-          status: loadingStatuses[0],
           error: null,
         }),
       );
@@ -78,7 +54,6 @@ export function useAnalyzePipeline(): AnalyzePipeline {
         setState(
           (current: PipelineState): PipelineState => ({
             isLoading: false,
-            status: loadingStatuses[0],
             turns: [...current.turns, turn],
             error: null,
           }),
@@ -94,7 +69,6 @@ export function useAnalyzePipeline(): AnalyzePipeline {
           (current: PipelineState): PipelineState => ({
             ...current,
             isLoading: false,
-            status: loadingStatuses[0],
             error: message,
           }),
         );

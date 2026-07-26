@@ -30,7 +30,6 @@ type ConversationScreenProps = {
   readonly turns: readonly ConversationTurn[];
   readonly isRecording: boolean;
   readonly isThinking: boolean;
-  readonly thinkingStatus: string;
   readonly error: string | null;
   readonly elapsedSeconds: number;
   readonly maxRecordingSeconds: number;
@@ -207,7 +206,6 @@ export function ConversationScreen({
   turns,
   isRecording,
   isThinking,
-  thinkingStatus,
   error,
   elapsedSeconds,
   maxRecordingSeconds,
@@ -309,7 +307,6 @@ export function ConversationScreen({
               {isThinking ? (
                 <div ref={stepsRef}>
                   <AgentSteps active={isThinking} />
-                  <p className="think-substatus">{thinkingStatus}</p>
                 </div>
               ) : null}
               {error && !isThinking ? <ErrorCard message={error} /> : null}
