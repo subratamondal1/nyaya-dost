@@ -34,7 +34,25 @@ for row in r.retrieve('recovery agent called my brother and threatened to kill m
 "
 ```
 
-## 5. Test the full pipeline — spends real Sarvam credits
+## 5. Test the full pipeline via text — spends real Sarvam credits, no audio needed
+
+`analyze/text` shares the exact same orchestration as `analyze/voice` (retrieval → reasoning →
+translate → TTS) minus STT — the fastest way to check the whole pipeline end-to-end.
+
+```bash
+curl -X POST http://localhost:8000/api/v1/analyze/text \
+  -H "X-Session-Id: test-session-1" -H "Content-Type: application/json" \
+  -d '{"query": "IndiaLend app is threatening to kill me if I dont pay 50000 rupees", "target_lang_code": "hi-IN"}'
+```
+
+Send a second request with the **same** `X-Session-Id` to test memory continuity — the reply
+should build on facts from the first turn without you re-explaining them.
+
+`source_lang_code` defaults to `en-IN`; set it if your `query` isn't already English (Sarvam
+translates it first). `target_lang_code` controls the spoken-reply language; use `en-IN` to skip
+translation entirely.
+
+## 6. Test the full pipeline via voice — the real product path
 
 Needs an audio file. Fastest way to make one on Mac (no mic needed):
 
@@ -45,15 +63,11 @@ afconvert test_query.aiff test_query.wav -d LEI16 -f WAVE
 
 `afconvert` ships with macOS, no install needed. `ffmpeg -i test_query.aiff test_query.wav` works too if you already have it.
 
-Then call the endpoint:
-
 ```bash
-curl -X POST http://localhost:8000/api/v1/analyze \
+curl -X POST http://localhost:8000/api/v1/analyze/voice \
   -H "X-Session-Id: test-session-1" \
   -F "audio=@test_query.wav"
 ```
-
-Send a second request with the **same** `X-Session-Id` to test memory continuity — the reply should reference facts from the first turn.
 
 ## Sample queries to try (each maps to a real chunk in the corpus)
 

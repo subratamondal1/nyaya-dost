@@ -34,9 +34,13 @@ def transcribe_translate(audio_bytes: bytes, filename: str = "audio.wav") -> dic
     }
 
 
-def translate_text(text: str, target_lang_code: str) -> str:
+def translate_text(
+    text: str, target_lang_code: str, source_lang_code: str = "en-IN"
+) -> str:
     resp = get_client().text.translate(
-        input=text, source_language_code="en-IN", target_language_code=target_lang_code
+        input=text,
+        source_language_code=source_lang_code,
+        target_language_code=target_lang_code,
     )
     return resp.translated_text
 

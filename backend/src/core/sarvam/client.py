@@ -47,9 +47,12 @@ def transcribe_translate(audio_bytes: bytes, filename: str = "audio.wav") -> dic
     )
 
 
-def translate_text(text: str, target_lang_code: str) -> str:
+def translate_text(
+    text: str, target_lang_code: str, source_lang_code: str = "en-IN"
+) -> str:
     return _run(
-        "translate_text", lambda: sdk_tier.translate_text(text, target_lang_code)
+        "translate_text",
+        lambda: sdk_tier.translate_text(text, target_lang_code, source_lang_code),
     )
 
 

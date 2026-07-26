@@ -2,25 +2,38 @@
 
 > Single source of truth between backend and frontend. Backend updates this first, then `schemas.py`, then hands off. Frontend implements Zod from this file, not from guessing.
 
-## Endpoint
+## Endpoints
 
 ```
-POST /api/v1/analyze
+POST /api/v1/analyze/voice   — multipart audio, the real product path
+POST /api/v1/analyze/text    — JSON text, same orchestration, no STT
 ```
 
-## Request — multipart/form-data
+Both share one pipeline (`run_pipeline` in `logic.py`) and return the identical response shape below. `analyze/text` exists to test/debug the retrieval→reasoning→translate→TTS chain without recording audio each time — frontend should build against `analyze/voice`.
+
+## Request — `POST /api/v1/analyze/voice`, multipart/form-data
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `audio` | file, any audio MIME (`audio/wav`, `audio/mp4`, etc.) | Yes | Full recorded clip, one upload, not streamed |
 
+## Request — `POST /api/v1/analyze/text`, application/json
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `query` | string | Yes | The question, in `source_lang_code`'s language |
+| `source_lang_code` | string | No, default `en-IN` | Set if `query` isn't already English |
+| `target_lang_code` | string | No, default `hi-IN` | Language of the spoken reply |
+
+Both endpoints share this header:
+
 | Header | Required | Notes |
 |---|---|---|
 | `X-Session-Id` | Yes | Client-generated, persisted in `localStorage`, same value every turn in a conversation |
 
-**Not yet implemented**: optional document image upload (OCR path). Backend only accepts `audio` today — do not build image-upload UI against this contract until this section is updated.
+**Not yet implemented**: optional document image upload (OCR path) on either endpoint.
 
-## Success response — 200
+## Success response — 200 (both endpoints)
 
 ```json
 {
@@ -31,7 +44,7 @@ POST /api/v1/analyze
   "advice": {
     "language": "hi-IN",
     "transcript": "string — reply translated to the user's language",
-    "verbatim_transcript": "string — user's own spoken words, original language",
+    "verbatim_transcript": "string — user's own words, original language/script",
     "audio_payload_b64": "string — base64-encoded audio bytes, decode and play"
   }
 }
@@ -44,7 +57,7 @@ POST /api/v1/analyze
 ```json
 {
   "error": {
-    "stage": "string — which pipeline stage failed, e.g. 'transcribe_translate'",
+    "stage": "string — which pipeline stage failed, e.g. 'translate_text'",
     "message_en": "string — internal detail, do not show to user",
     "message_user": "कुछ गड़बड़ हो गई, दोबारा कोशिश करें। / Something went wrong, please try again."
   }
@@ -56,9 +69,13 @@ Always show `message_user` verbatim, never `message_en`, never a generic browser
 ## Example — curl
 
 ```bash
-curl -X POST http://localhost:8000/api/v1/analyze \
+curl -X POST http://localhost:8000/api/v1/analyze/voice \
   -H "X-Session-Id: abc-123" \
   -F "audio=@test_query.wav"
+
+curl -X POST http://localhost:8000/api/v1/analyze/text \
+  -H "X-Session-Id: abc-123" -H "Content-Type: application/json" \
+  -d '{"query": "They are threatening to kill me if I dont pay", "target_lang_code": "hi-IN"}'
 ```
 
 ## CORS
@@ -71,8 +88,9 @@ For LAN-phone demo testing, backend sets `CORS_EXTRA_ORIGINS` in `backend/.env` 
 
 | Item | Backend | Frontend | Verified |
 |---|---|---|---|
-| Multipart upload | Ready | Pending | Pending |
-| Success response | Ready | Pending | Pending |
-| Localized errors | Ready | Pending | Pending |
-| Audio playback | Ready | Pending | Pending |
+| `analyze/text` full pipeline | Ready | N/A | **Verified live** — real citation, translation, TTS, multi-turn memory |
+| `analyze/voice` multipart upload | Ready | Pending | Pending — STT calls untested against real audio |
+| Success response | Ready | Pending | Verified via `analyze/text` |
+| Localized errors | Ready | Pending | Verified live — bad model name → correct `message_user` |
+| Audio playback | Ready | Pending | Backend confirmed (real audio bytes returned); frontend playback untested |
 | LAN phone demo | Ready | Pending | Pending |

@@ -1,6 +1,12 @@
 from pydantic import BaseModel
 
 
+class AnalyzeTextRequest(BaseModel):
+    query: str
+    source_lang_code: str = "en-IN"
+    target_lang_code: str = "hi-IN"
+
+
 class Citation(BaseModel):
     citation_string: str
     content: str

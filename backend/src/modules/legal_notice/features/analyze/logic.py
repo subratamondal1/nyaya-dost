@@ -28,6 +28,27 @@ EXTRACTION_SYSTEM_PROMPT = (
 
 FACT_KEYS = ("lender_name", "loan_amount", "threat_type")
 
+MAYURA_CHAR_LIMIT = 950
+
+
+def translate_for_speech(text: str, target_lang_code: str) -> str:
+    sentences = text.replace("\n", " ").split(". ")
+    chunks: list[str] = []
+    buffer = ""
+    for sentence in sentences:
+        piece = sentence if sentence.endswith((".", "!", "?")) else sentence + "."
+        if buffer and len(buffer) + len(piece) > MAYURA_CHAR_LIMIT:
+            chunks.append(buffer.strip())
+            buffer = ""
+        buffer += " " + piece
+    if buffer.strip():
+        chunks.append(buffer.strip())
+
+    translated_chunks = [
+        sarvam.translate_text(chunk, target_lang_code) for chunk in chunks
+    ]
+    return " ".join(translated_chunks)
+
 
 def extract_facts(memory: Memory, session_id: str, english_query: str) -> None:
     raw = sarvam.chat_complete(
@@ -52,22 +73,16 @@ def extract_facts(memory: Memory, session_id: str, english_query: str) -> None:
             memory.set_fact(session_id, key, str(value))
 
 
-async def analyze(
-    audio_bytes: bytes,
+async def run_pipeline(
+    verbatim_text: str,
+    english_query: str,
     session_id: str,
     memory: Memory,
     retrieval: RetrievalAdapter,
-    target_lang_code: str = "hi-IN",
+    target_lang_code: str,
 ) -> AnalyzeResponse:
     memory.ensure_session(session_id)
-
-    verbatim = sarvam.transcribe_verbatim(audio_bytes)
-    translated = sarvam.transcribe_translate(audio_bytes)
-    english_query = translated["translated_english_query"]
-
-    memory.add_turn(
-        session_id, "user", english_query, verbatim_hinglish=verbatim["transcript"]
-    )
+    memory.add_turn(session_id, "user", english_query, verbatim_hinglish=verbatim_text)
     extract_facts(memory, session_id, english_query)
 
     citations = retrieval.retrieve(english_query)
@@ -90,7 +105,11 @@ async def analyze(
     reasoning = sarvam.chat_complete(SYSTEM_PROMPT, user_prompt)
     memory.add_turn(session_id, "assistant", reasoning)
 
-    translated_reply = sarvam.translate_text(reasoning, target_lang_code)
+    translated_reply = (
+        reasoning
+        if target_lang_code == "en-IN"
+        else translate_for_speech(reasoning, target_lang_code)
+    )
     audio_bytes_out = sarvam.speak(translated_reply, target_lang_code)
 
     return AnalyzeResponse(
@@ -106,7 +125,49 @@ async def analyze(
         advice=AdviceResponse(
             language=target_lang_code,
             transcript=translated_reply,
-            verbatim_transcript=verbatim["transcript"],
+            verbatim_transcript=verbatim_text,
             audio_payload_b64=base64.b64encode(audio_bytes_out).decode(),
         ),
+    )
+
+
+async def analyze_voice(
+    audio_bytes: bytes,
+    session_id: str,
+    memory: Memory,
+    retrieval: RetrievalAdapter,
+    target_lang_code: str = "hi-IN",
+) -> AnalyzeResponse:
+    verbatim = sarvam.transcribe_verbatim(audio_bytes)
+    translated = sarvam.transcribe_translate(audio_bytes)
+    return await run_pipeline(
+        verbatim_text=verbatim["transcript"],
+        english_query=translated["translated_english_query"],
+        session_id=session_id,
+        memory=memory,
+        retrieval=retrieval,
+        target_lang_code=target_lang_code,
+    )
+
+
+async def analyze_text(
+    query: str,
+    session_id: str,
+    memory: Memory,
+    retrieval: RetrievalAdapter,
+    target_lang_code: str = "hi-IN",
+    source_lang_code: str = "en-IN",
+) -> AnalyzeResponse:
+    english_query = (
+        query
+        if source_lang_code == "en-IN"
+        else sarvam.translate_text(query, "en-IN", source_lang_code=source_lang_code)
+    )
+    return await run_pipeline(
+        verbatim_text=query,
+        english_query=english_query,
+        session_id=session_id,
+        memory=memory,
+        retrieval=retrieval,
+        target_lang_code=target_lang_code,
     )
