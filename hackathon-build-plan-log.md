@@ -126,3 +126,30 @@ worth re-testing the moment any prompt or token budget changes.
 4. `DEMO_MODE` cached fallback has no cached data.
 5. No smoke tests written yet.
 6. Tier 2/3 cascade still stubbed only, deliberately.
+
+---
+
+## 2026-07-26 11:45 IST — First full live pipeline success, via a new `analyze/text` endpoint
+
+Split `/api/v1/analyze` into `/api/v1/analyze/voice` (multipart audio, the real product path)
+and `/api/v1/analyze/text` (JSON `{query, source_lang_code, target_lang_code}`) — both call
+the same `run_pipeline()` core in `logic.py`, only the input stage differs (STT vs. none).
+`analyze/text` exists to verify the whole retrieval→reasoning→translate→TTS chain without
+recording audio every time.
+
+**First real end-to-end success, against live credits**: asked "IndiaLend app is threatening
+to kill me if I dont pay 50000 rupees" — got back a correct §308(1) BNS citation, an accurate
+Hindi translation, and real synthesized audio (1.15MB). A same-session follow-up ("what if
+they also send my morphed photo to my family?") built directly on the first answer without
+re-explaining context — memory continuity confirmed live, not just unit-tested.
+
+**Two more real bugs found by this live run, both fixed**:
+- `mayura:v1` rejects any translate input over 1000 characters — our full legal answers
+  routinely exceed that. Fixed with `translate_for_speech()`, a sentence-boundary chunker
+  that translates in <950-char pieces and joins them.
+- Requesting `target_lang_code="en-IN"` crashed with "source and target languages must be
+  different" (translate always sources from `en-IN`). Fixed by skipping translation entirely
+  when the target is already English.
+
+`docs/api-contract.md` and `HOW_TO_USE.md` updated to document both endpoints, with
+`analyze/text` now the recommended first stop for testing.
