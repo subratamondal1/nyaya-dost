@@ -61,3 +61,50 @@ then `backend/src/` directly to see what's actually implemented vs. still planne
 re-read the planning repo's `server.md`/`build-plan.md` for the stack decisions — they're
 already condensed into `AGENTS.md` here; only go back to the planning repo for the *why*
 behind a decision, not the *what*.
+
+---
+
+## 2026-07-26 11:20 IST — Backend MVP done and verified live, real key confirmed
+
+**Backend is ready.** Everything below actually ran, not just written:
+
+- Full pipeline module tree exists: `core/{config,logger,api_errors,security,memory}.py`,
+  `core/sarvam/{client,sdk_tier,mcp_tier,rest_tier}.py`, `modules/legal_notice/features/
+  analyze/{router,schemas,logic}.py`, `implementations/retrieval_adapter.py`,
+  `ingestion/{chunk_bns,chunk_rbi_directions,chunk_ni_act,pdf_text}.py`. `ruff check` +
+  `ty check` both clean.
+- Corpus: 80 chunks across 3 acts (BNS 43, RBI Digital Lending 34, NI Act 3) — verified by
+  a live Qdrant hybrid (dense+sparse+RRF) query, correct citations surfaced.
+- App boots end-to-end via a real lifespan test — Qdrant index builds, structlog renders
+  colorized, cascade logging fires.
+- **Real `SARVAM_API_KEY` confirmed live** — `identify_language` call authenticated
+  successfully. Only tier 1 (`sarvamai` SDK) is wired; tiers 2/3 are stubbed, not
+  fallback-tested, and not planned to be built out (see reasoning below).
+- CORS fixed for real: `CORS_EXTRA_ORIGINS` env var wired end-to-end for the LAN-phone
+  demo, not just documented.
+- `docs/api-contract.md` written from the actual running schemas — this is the frontend
+  agent's single source of truth, update it first on any request/response shape change.
+- `HOW_TO_USE.md` at repo root — exact curl commands, a free retrieval-only test path,
+  and 5 sample Hindi/Hinglish queries mapped to the exact chunk each should retrieve.
+- Root `Makefile`: `make api` (backend only), `make web` (backend + frontend once it
+  exists), `make ingest` (re-run all 3 chunkers), `make test`/`make lint`.
+- Two real SDK corrections found by introspection, not docs — logged in the planning
+  repo's `server.md`: `structlog==26.1.0` is real; Saaras STT needs **two** calls
+  (`transcribe(mode="verbatim")` + `translate()`), not one, doubling STT cost/turn.
+
+**Decided, not built**: tier 2 (`sarvam-mcp`)/tier 3 (raw REST) fallback wiring — scoped
+out deliberately, insurance against a failure mode unlikely in a 6-hour local demo; time
+is better spent hardening tier 1.
+
+**Not yet done — this is the next session's starting point**:
+
+1. **No live end-to-end pipeline run yet.** `identify_language` is the only Sarvam capability
+   actually tested against real credits. STT (`transcribe`/`translate`), TTS (`speak`), and
+   chat completion (`chat_complete`) are wired but unverified — run `HOW_TO_USE.md` §5
+   (the `say`/`afconvert` test-audio trick) as the very next step.
+2. Frontend not started at all — `frontend/` doesn't exist yet. `docs/api-contract.md` is
+   ready for whoever builds it.
+3. Stretch acts (DPDP, IT Act, Karnataka interest-cap) not downloaded.
+4. `DEMO_MODE` cached fallback has no cached data — nothing to cache until one full live
+   pipeline run succeeds.
+5. No smoke tests written yet (`AGENTS.md`'s "one per Sarvam-tier wrapper" testing bar).
