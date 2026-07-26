@@ -17,6 +17,10 @@ Both share one pipeline (`finalize_response` in `logic.py`) and return the ident
 |---|---|---|---|
 | `audio` | file, any audio MIME (`audio/wav`, `audio/mp4`, etc.) | Yes | Full recorded clip, one upload, not streamed |
 
+The voice response uses the `language_code` returned by Saarika transcription, such as `kn-IN` for Kannada. It falls back to `hi-IN` only when transcription does not return a language code.
+
+Greeting and product-capability replies are localized and cached by reply text and target language, including their TTS audio. Repeated simple requests therefore skip translation and speech generation.
+
 ## Request — `POST /api/v1/analyze/text`, application/json
 
 | Field | Type | Required | Notes |
@@ -37,13 +41,13 @@ Both endpoints share this header:
 
 ```json
 {
-  "summary_card": "string — the reasoning model's full answer, English",
+  "summary_card": "string — the final answer in the user's detected or requested language",
   "citations": [
     { "citation_string": "Section 308(5), BNS 2023", "content": "string — full chunk text", "score": 0.62 }
   ],
   "advice": {
     "language": "hi-IN",
-    "transcript": "string — reply translated to the user's language",
+    "transcript": "string — same localized reply used for TTS",
     "verbatim_transcript": "string — user's own words, original language/script",
     "audio_payload_b64": "string — base64-encoded audio bytes, decode and play"
   }
@@ -105,3 +109,5 @@ For LAN-phone demo testing, backend sets `CORS_EXTRA_ORIGINS` in `backend/.env` 
 | 2026-07-26 | `POST /api/v1/analyze/voice` without `audio` | Passed | HTTP 422. FastAPI enforces the required multipart audio field. |
 | 2026-07-26 | Frontend voice route | Corrected | Frontend now calls `/api/v1/analyze/voice`. The prior `/api/v1/analyze` route caused the user-visible generic error. |
 | 2026-07-26 | Current-source text greeting graph | Passed | `Hi` reached the deterministic greeting branch in one agent step, returned no citations, and did not invoke retrieval. |
+| 2026-07-26 | Kannada voice-language propagation | Passed | A mocked `kn-IN` Saarika transcription produced a `kn-IN` translated transcript and TTS request. |
+| 2026-07-26 | Kannada chat and simple-response cache | Passed | A mocked `kn-IN` capability request produced Kannada in both `summary_card` and `advice.transcript`. Two requests made one translation and one TTS call. |
