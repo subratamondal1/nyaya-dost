@@ -27,6 +27,18 @@ CAPABILITY_PHRASES: tuple[str, ...] = (
     "what is legalfriend",
     "about this app",
 )
+URGENT_SAFETY_PHRASES: tuple[str, ...] = (
+    "kill me",
+    "kill myself",
+    "threatening to kill",
+    "threatened to kill",
+    "immediate danger",
+    "in danger now",
+    "outside my house",
+    "physical violence",
+    "attack me",
+    "attacking me",
+)
 LEGAL_QUERY_PHRASES: tuple[str, ...] = (
     "legal notice",
     "court notice",
@@ -62,6 +74,14 @@ def classify_intent(english_query: str, recent_history: str) -> IntentDecision:
             needs_clarification=False,
             urgency="normal",
             reason="deterministic_capability",
+        )
+    if any(phrase in normalized_query for phrase in URGENT_SAFETY_PHRASES):
+        return IntentDecision(
+            intent="urgent_safety",
+            needs_retrieval=False,
+            needs_clarification=False,
+            urgency="urgent",
+            reason="deterministic_urgent_safety",
         )
     if any(phrase in normalized_query for phrase in LEGAL_QUERY_PHRASES):
         return IntentDecision(

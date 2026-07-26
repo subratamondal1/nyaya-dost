@@ -85,6 +85,26 @@ async def test_greeting_stream_reports_actual_direct_path(tmp_path: Path) -> Non
 
 
 @pytest.mark.asyncio
+async def test_immediate_threat_stream_skips_retrieval(tmp_path: Path) -> None:
+    items = await collect_graph_items(
+        "A recovery agent is outside my house and threatening to kill me.",
+        "urgent-safety",
+        tmp_path / "urgent.sqlite",
+    )
+    node_events = [item for item in items if isinstance(item, AgentNodeEvent)]
+    assert [(item.event, item.node) for item in node_events] == [
+        ("agent_start", "intent"),
+        ("agent_done", "intent"),
+        ("agent_start", "direct"),
+        ("agent_done", "direct"),
+    ]
+    outcome = items[-1]
+    assert isinstance(outcome, AgentGraphOutcome)
+    assert outcome.terminal_reason == "urgent_safety"
+    assert outcome.citations == []
+
+
+@pytest.mark.asyncio
 async def test_legal_stream_reports_critic_revision_path(
     tmp_path: Path,
     monkeypatch: MonkeyPatch,
