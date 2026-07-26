@@ -171,7 +171,7 @@ function VerdictCard({
         {turn.audioUrl ? (
           <audio
             ref={audioRef}
-            className="hidden"
+            className="audio-sr-only"
             src={turn.audioUrl}
             onEnded={(): void => setIsPlaying(false)}
           >
@@ -229,6 +229,17 @@ export function ConversationScreen({
       target?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   }, [isRecording, isThinking]);
+
+  useEffect((): (() => void) | undefined => {
+    if (!isThinking) return undefined;
+    const container: HTMLDivElement | null = stepsRef.current;
+    if (!container) return undefined;
+    const observer: ResizeObserver = new ResizeObserver((): void => {
+      container.scrollIntoView({ behavior: "smooth", block: "end" });
+    });
+    observer.observe(container);
+    return (): void => observer.disconnect();
+  }, [isThinking]);
 
   function handleCameraClick(): void {
     if (canUseLiveCamera) {

@@ -32,6 +32,7 @@ export function unlockAudioPlayback(): void {
   unlocked = true;
   const url: string = buildSilentWavUrl();
   const audio: HTMLAudioElement = new Audio(url);
+  audio.muted = true;
   audio.volume = 0;
   audio
     .play()

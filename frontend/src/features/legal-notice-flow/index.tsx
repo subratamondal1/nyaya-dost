@@ -92,32 +92,36 @@ export function LegalNoticeFlow(): React.JSX.Element {
 
   return (
     <main className="flow">
-      {stage !== "arrive" ? (
-        <button
-          type="button"
-          className="chrome-back"
-          onClick={goBack}
-          aria-label="Back to start"
-        >
-          <BackIcon className="icon-sm" />
-        </button>
-      ) : null}
-      <div className="chrome-right">
-        {stage === "conversation" && pipeline.turns.length > 0 ? (
+      <div className="flow-chrome">
+        {stage !== "arrive" ? (
           <button
             type="button"
-            className="chrome-globe"
-            onClick={restart}
-            aria-label="Start a new conversation"
+            className="chrome-back"
+            onClick={goBack}
+            aria-label="Back to start"
           >
-            <PlusIcon className="icon-sm" />
+            <BackIcon className="icon-sm" />
           </button>
-        ) : null}
-        <LanguageSwitcher
-          language={language}
-          onSelect={(code: AppLanguageCode): void => setLanguage(code)}
-        />
-        <ThemeToggle />
+        ) : (
+          <span className="chrome-back-spacer" aria-hidden="true" />
+        )}
+        <div className="chrome-right">
+          {stage === "conversation" && pipeline.turns.length > 0 ? (
+            <button
+              type="button"
+              className="chrome-globe"
+              onClick={restart}
+              aria-label="Start a new conversation"
+            >
+              <PlusIcon className="icon-sm" />
+            </button>
+          ) : null}
+          <LanguageSwitcher
+            language={language}
+            onSelect={(code: AppLanguageCode): void => setLanguage(code)}
+          />
+          <ThemeToggle />
+        </div>
       </div>
 
       {stage === "arrive" ? (
