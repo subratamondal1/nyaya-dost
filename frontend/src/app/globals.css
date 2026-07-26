@@ -781,3 +781,162 @@ button {
   height: 1px;
   background: var(--hair-strong);
 }
+
+@property --lf-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+.lf-border-beam {
+  position: relative;
+}
+.lf-border-beam[data-beam="on"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: inherit;
+  padding: 1px;
+  background: conic-gradient(
+    from var(--lf-angle),
+    var(--ink) 0deg,
+    color-mix(in oklab, var(--ink) 55%, transparent) 18deg,
+    transparent 50deg,
+    transparent 310deg,
+    color-mix(in oklab, var(--ink) 55%, transparent) 342deg,
+    var(--ink) 360deg
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  animation: lf-border-beam 3.5s linear infinite;
+}
+@keyframes lf-border-beam {
+  to {
+    --lf-angle: 360deg;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lf-border-beam[data-beam="on"]::before {
+    animation: none;
+    background: color-mix(in oklab, var(--ink) 45%, transparent);
+  }
+}
+
+.agent-steps {
+  border: 1px solid var(--hair-strong);
+  border-radius: 1rem;
+  background: var(--surface);
+  overflow: hidden;
+  margin-bottom: 1rem;
+  animation: lf-fade-in 0.35s ease-out;
+}
+@keyframes lf-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.agent-steps-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.65rem 0.9rem;
+  border-bottom: 1px solid var(--hair);
+}
+.agent-steps-title,
+.agent-steps-meta {
+  font-family: ui-monospace, monospace;
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+.agent-step-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.55rem 0.9rem;
+  border-bottom: 1px solid var(--hair);
+}
+.agent-step-row:last-child {
+  border-bottom: 0;
+}
+.agent-step-icon {
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  display: grid;
+  place-items: center;
+}
+.agent-step-icon-idle {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  border: 1.5px solid var(--hair-strong);
+}
+.agent-step-icon-done {
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--paper);
+  display: grid;
+  place-items: center;
+  font-size: 0.6rem;
+  line-height: 1;
+}
+.agent-step-icon-running {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  background: var(--ink);
+  animation: lf-pulse 1.3s ease-in-out infinite;
+}
+@keyframes lf-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+.agent-step-label {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+.agent-step-detail {
+  display: block;
+  font-size: 0.7rem;
+  font-weight: 400;
+  color: var(--faint);
+  margin-top: 0.1rem;
+}
+.agent-step-status {
+  flex: none;
+  font-family: ui-monospace, monospace;
+  font-size: 0.6rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+.agent-step-status.running {
+  color: var(--ink);
+}

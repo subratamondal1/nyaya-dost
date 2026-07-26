@@ -12,6 +12,7 @@ import type { ConversationTurn } from "@/features/legal-notice-flow/types";
 import { useCanUseLiveCamera } from "@/shared/hooks/useCanUseLiveCamera";
 import { rehypeCitations } from "@/shared/lib/rehypeCitations";
 import type { UiStrings } from "@/shared/lib/uiStrings";
+import { AgentSteps } from "@/shared/ui/AgentSteps";
 import { CameraCapture } from "@/shared/ui/CameraCapture";
 import { Citation } from "@/shared/ui/Citation";
 import {
@@ -177,16 +178,16 @@ export function ConversationScreen({
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const uploadInputRef = useRef<HTMLInputElement>(null);
   const latestTurnRef = useRef<HTMLDivElement>(null);
-  const voiceModeActive: boolean = isRecording || isThinking;
+  const stepsRef = useRef<HTMLDivElement>(null);
 
   useEffect((): void => {
-    if (!voiceModeActive) {
-      latestTurnRef.current?.scrollIntoView({
-        behavior: "smooth",
-        block: "start",
-      });
+    if (!isRecording) {
+      const target: HTMLDivElement | null = isThinking
+        ? stepsRef.current
+        : latestTurnRef.current;
+      target?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
-  }, [voiceModeActive]);
+  }, [isRecording, isThinking]);
 
   function handleCameraClick(): void {
     if (canUseLiveCamera) {
@@ -217,19 +218,14 @@ export function ConversationScreen({
 
   return (
     <section className="listen-screen">
-      {voiceModeActive ? (
+      {isRecording ? (
         <div className="listen-center">
-          <Orb size={isThinking ? 140 : 220} speed={isThinking ? 1.8 : 1} />
-          <p className="listen-status">
-            {isRecording ? strings.listening : strings.thinking}
-          </p>
-          {isThinking ? (
-            <p className="think-substatus">{thinkingStatus}</p>
-          ) : null}
+          <Orb size={220} speed={1} />
+          <p className="listen-status">{strings.listening}</p>
         </div>
       ) : (
         <div className="conversation-transcript">
-          {turns.length === 0 ? (
+          {turns.length === 0 && !isThinking ? (
             <p className="listen-status">{strings.emptyState}</p>
           ) : (
             turns.map(
@@ -243,6 +239,13 @@ export function ConversationScreen({
               },
             )
           )}
+          {isThinking ? (
+            <div ref={stepsRef}>
+              <p className="think-status">{strings.thinking}</p>
+              <AgentSteps active={isThinking} />
+              <p className="think-substatus">{thinkingStatus}</p>
+            </div>
+          ) : null}
         </div>
       )}
 
