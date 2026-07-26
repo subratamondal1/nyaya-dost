@@ -119,6 +119,11 @@ Docker caches those layers, so later builds skip that work unless the backend de
 or retrieval setup changes. Docker volumes persist the model cache, Qdrant index, and
 SQLite conversation memory across restarts.
 
+The Docker profile defaults to `sentence-transformers/all-MiniLM-L6-v2` for a compact
+CPU-only image. The direct host profile keeps the backend's existing `zeroentropy/zembed-1`
+default. Set `DENSE_MODEL_NAME` before `docker compose up --build` if the container should
+use a different Sentence Transformers model.
+
 Both services run as non-root users on distroless runtime images. Compose also makes the
 container filesystems read-only, drops every Linux capability, enables no-new-privileges,
 and limits process counts. Only the three backend data volumes and bounded temporary
