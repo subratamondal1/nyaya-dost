@@ -26,3 +26,4 @@ export const apiErrorSchema = z.object({
 });
 
 export type AnalyzeResponse = z.infer<typeof analyzeResponseSchema>;
+export type Citation = z.infer<typeof citationSchema>;

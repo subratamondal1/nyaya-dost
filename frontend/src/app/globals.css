@@ -167,6 +167,21 @@ button {
   place-items: center;
   min-height: 18rem;
 }
+.think-screen {
+  align-items: center;
+  text-align: center;
+}
+.think-status {
+  margin: 0;
+  font-size: 1.05rem;
+}
+.think-substatus {
+  margin: 0.5rem 0 0;
+  color: var(--faint);
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
 .error {
   color: var(--danger);
   text-align: center;
@@ -325,6 +340,106 @@ button {
 .listen-record-control.recording span {
   border-radius: 0.16rem;
 }
+.icon-sm {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.camera-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: var(--paper);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: max(1.5rem, env(safe-area-inset-top)) 1.5rem
+    max(1.5rem, env(safe-area-inset-bottom));
+}
+.camera-close {
+  position: absolute;
+  top: max(1rem, env(safe-area-inset-top));
+  left: 1rem;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 1px solid var(--hair-strong);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  z-index: 1;
+}
+.camera-error {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  color: var(--ink);
+  padding: 0 1.5rem;
+}
+.camera-eyebrow {
+  text-align: center;
+  padding-top: 2rem;
+}
+.camera-frame {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  max-width: 22rem;
+  margin: 1.5rem auto;
+  border-radius: 1.25rem;
+  overflow: hidden;
+  background: var(--surface);
+}
+.camera-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.camera-bracket {
+  position: absolute;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 2px solid var(--ink);
+}
+.camera-bracket-tl {
+  top: 0.85rem;
+  left: 0.85rem;
+  border-right: 0;
+  border-bottom: 0;
+  border-top-left-radius: 0.5rem;
+}
+.camera-bracket-tr {
+  top: 0.85rem;
+  right: 0.85rem;
+  border-left: 0;
+  border-bottom: 0;
+  border-top-right-radius: 0.5rem;
+}
+.camera-bracket-bl {
+  bottom: 0.85rem;
+  left: 0.85rem;
+  border-right: 0;
+  border-top: 0;
+  border-bottom-left-radius: 0.5rem;
+}
+.camera-bracket-br {
+  bottom: 0.85rem;
+  right: 0.85rem;
+  border-left: 0;
+  border-top: 0;
+  border-bottom-right-radius: 0.5rem;
+}
+.camera-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.85rem;
+  padding-bottom: 1rem;
+}
+
 .conversation-screen {
   justify-content: flex-start;
   overflow-y: auto;
@@ -344,6 +459,45 @@ button {
 .conversation-turn:last-child {
   border-bottom: 0;
   padding-bottom: 0;
+}
+.verdict-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+.verdict-headline {
+  margin: 0;
+  font-family: Georgia, serif;
+  font-size: clamp(1.6rem, 6vw, 2.1rem);
+  font-weight: 500;
+  line-height: 1.2;
+}
+.verdict-body {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.95rem;
+  line-height: 1.6;
+}
+.verdict-citation {
+  margin: 0;
+  color: var(--faint);
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.verdict-listen {
+  margin-top: 0.25rem;
+}
+.hidden {
+  display: none;
+}
+.verdict-more-citations {
+  margin-top: 0.5rem;
+}
+.verdict-more-citations summary {
+  cursor: pointer;
+  color: var(--faint);
+  font-size: 0.78rem;
 }
 .user-turn {
   border-left: 0;

@@ -23,6 +23,7 @@ function getSessionId(): string {
 export function LegalNoticeFlow(): React.JSX.Element {
   const [stage, setStage] = useState<FlowStage>("arrive");
   const [sessionId, setSessionId] = useState<string | null>(null);
+  const [, setDocumentImage] = useState<Blob | null>(null);
   const recorder = useRecorder();
   const pipeline = useAnalyzePipeline();
 
@@ -48,10 +49,17 @@ export function LegalNoticeFlow(): React.JSX.Element {
     await recorder.start();
   };
 
+  const handlePhotoCaptured = async (image: Blob): Promise<void> => {
+    setDocumentImage(image);
+    setStage("listen");
+    await recorder.start();
+  };
+
   const restart = (): void => {
     const nextSessionId: string = crypto.randomUUID();
     localStorage.setItem(sessionStorageKey, nextSessionId);
     setSessionId(nextSessionId);
+    setDocumentImage(null);
     pipeline.reset();
     setStage("arrive");
   };
@@ -59,7 +67,12 @@ export function LegalNoticeFlow(): React.JSX.Element {
   return (
     <main className="flow">
       {stage === "arrive" ? (
-        <ArriveScreen onStart={(): void => void startVoice()} />
+        <ArriveScreen
+          onStart={(): void => void startVoice()}
+          onPhotoCaptured={(image: Blob): void =>
+            void handlePhotoCaptured(image)
+          }
+        />
       ) : null}
       {stage === "listen" ? (
         <ListenScreen

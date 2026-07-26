@@ -1,5 +1,9 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
+import type {
+  AnalyzeResponse,
+  Citation,
+} from "@/features/legal-notice-flow/schemas/analyze.schema";
 import type { ConversationTurn } from "@/features/legal-notice-flow/types";
 
 type KnowScreenProps = {
@@ -7,6 +11,98 @@ type KnowScreenProps = {
   readonly onContinue: () => void;
   readonly onRestart: () => void;
 };
+
+function splitHeadline(summary: string): { headline: string; body: string } {
+  const match = summary.match(/^(.*?[.!?])(\s|$)/);
+  if (!match) return { headline: summary, body: "" };
+  return { headline: match[1], body: summary.slice(match[0].length).trim() };
+}
+
+function VerdictCard({
+  turn,
+  autoPlay,
+}: {
+  readonly turn: ConversationTurn;
+  readonly autoPlay: boolean;
+}): React.JSX.Element {
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const result: AnalyzeResponse = turn.result;
+  const { headline, body } = splitHeadline(result.summary_card);
+  const topCitation: Citation | undefined = result.citations[0];
+
+  useEffect((): void => {
+    if (autoPlay) {
+      audioRef.current?.play().catch((): void => undefined);
+      setIsPlaying(true);
+    }
+  }, [autoPlay]);
+
+  function togglePlayback(): void {
+    const audio: HTMLAudioElement | null = audioRef.current;
+    if (!audio) return;
+    if (audio.paused) {
+      audio.play().catch((): void => undefined);
+      setIsPlaying(true);
+    } else {
+      audio.pause();
+      setIsPlaying(false);
+    }
+  }
+
+  return (
+    <div className="conversation-turn">
+      <p className="transcript user-turn">
+        {turn.result.advice.verbatim_transcript}
+      </p>
+      <article className="verdict-card">
+        <h2 className="verdict-headline">{headline}</h2>
+        {body ? <p className="verdict-body">{body}</p> : null}
+        {topCitation ? (
+          <p className="verdict-citation">{topCitation.citation_string}</p>
+        ) : null}
+        {turn.audioUrl ? (
+          <>
+            <button
+              type="button"
+              className="pill-button pill-primary verdict-listen"
+              onClick={togglePlayback}
+            >
+              <span aria-hidden="true">{isPlaying ? "❚❚" : "🔊"}</span>
+              <span>सुनें</span>
+            </button>
+            <audio
+              ref={audioRef}
+              className="hidden"
+              src={turn.audioUrl}
+              onEnded={(): void => setIsPlaying(false)}
+            >
+              <track kind="captions" default label="Reply transcript" />
+            </audio>
+          </>
+        ) : null}
+        {result.citations.length > 1 ? (
+          <details className="verdict-more-citations">
+            <summary>Full citations ({result.citations.length})</summary>
+            <div className="citations">
+              {result.citations.map(
+                (citation: Citation): React.JSX.Element => (
+                  <article
+                    className="citation"
+                    key={`${citation.citation_string}-${citation.score}`}
+                  >
+                    <strong>{citation.citation_string}</strong>
+                    <span>{citation.content}</span>
+                  </article>
+                ),
+              )}
+            </div>
+          </details>
+        ) : null}
+      </article>
+    </div>
+  );
+}
 
 export function KnowScreen({
   turns,
@@ -24,64 +120,24 @@ export function KnowScreen({
 
   return (
     <section className="screen conversation-screen">
-      <p className="eyebrow">What the law says</p>
       <div className="conversation-transcript">
         {turns.map(
           (turn: ConversationTurn, index: number): React.JSX.Element => {
-            const captionsUrl: string = `data:text/vtt,${encodeURIComponent(
-              `WEBVTT\n\n00:00.000 --> 99:59.000\n${turn.result.advice.transcript}`,
-            )}`;
             const isLatest: boolean = index === turns.length - 1;
             return (
-              <div
-                className="conversation-turn"
-                key={turn.id}
-                ref={isLatest ? latestTurnRef : undefined}
-              >
-                <p className="transcript user-turn">
-                  {turn.result.advice.verbatim_transcript}
-                </p>
-                <article className="notice">
-                  <p>{turn.result.summary_card}</p>
-                </article>
-                <p className="transcript">{turn.result.advice.transcript}</p>
-                {turn.audioUrl ? (
-                  <audio
-                    className="audio"
-                    controls
-                    autoPlay={isLatest}
-                    src={turn.audioUrl}
-                  >
-                    <track
-                      kind="captions"
-                      src={captionsUrl}
-                      srcLang={turn.result.advice.language}
-                      label="Reply transcript"
-                      default
-                    />
-                    Your browser cannot play this reply.
-                  </audio>
-                ) : null}
-                <div className="citations">
-                  {turn.result.citations.map(
-                    (citation): React.JSX.Element => (
-                      <article
-                        className="citation"
-                        key={`${citation.citation_string}-${citation.score}`}
-                      >
-                        <strong>{citation.citation_string}</strong>
-                        <span>{citation.content}</span>
-                      </article>
-                    ),
-                  )}
-                </div>
+              <div key={turn.id} ref={isLatest ? latestTurnRef : undefined}>
+                <VerdictCard turn={turn} autoPlay={isLatest} />
               </div>
             );
           },
         )}
       </div>
-      <button type="button" className="primary" onClick={onContinue}>
-        Ask a follow-up
+      <button
+        type="button"
+        className="pill-button pill-secondary"
+        onClick={onContinue}
+      >
+        <span>फिर पूछें</span>
       </button>
       <button type="button" className="secondary" onClick={onRestart}>
         Start a new conversation
