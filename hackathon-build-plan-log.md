@@ -96,15 +96,33 @@ behind a decision, not the *what*.
 out deliberately, insurance against a failure mode unlikely in a 6-hour local demo; time
 is better spent hardening tier 1.
 
-**Not yet done — this is the next session's starting point**:
+---
 
-1. **No live end-to-end pipeline run yet.** `identify_language` is the only Sarvam capability
-   actually tested against real credits. STT (`transcribe`/`translate`), TTS (`speak`), and
-   chat completion (`chat_complete`) are wired but unverified — run `HOW_TO_USE.md` §5
-   (the `say`/`afconvert` test-audio trick) as the very next step.
-2. Frontend not started at all — `frontend/` doesn't exist yet. `docs/api-contract.md` is
-   ready for whoever builds it.
+## 2026-07-26 11:40 IST — Orchestration gaps closed + a real chat-completion bug caught live
+
+Fixed the two gaps flagged in review: `PipelineError` is now actually raised on Sarvam
+failures (verified live — a bad model name correctly surfaced as `PipelineError(stage=
+"chat_complete")`, not a bare exception), and a real entity-extraction stage now runs
+after every user turn, writing `lender_name`/`loan_amount`/`threat_type` into
+`memory.set_fact()` — verified live, facts persist correctly.
+
+**Real bug caught while wiring extraction, would have broken the live demo silently**:
+`sarvam-30b`/`sarvam-105b` are reasoning models — they spend the token budget on hidden
+`reasoning_content` first and only reach the actual `content` field afterward. At the
+original defaults (`max_tokens=512`, no `reasoning_effort`), **every chat completion
+returned `content=None`** — confirmed for both the extraction call and the main answer
+call. Fixed with `reasoning_effort="low"` + `max_tokens=2048` (reasoning) / `1536`
+(extraction). This means the pipeline was silently broken end-to-end until this fix —
+worth re-testing the moment any prompt or token budget changes.
+
+**Not yet done — next session's starting point**:
+
+1. **Still no full live end-to-end `/api/v1/analyze` run with real audio.** Individual
+   Sarvam calls (`identify_language`, `chat_complete` with both models) are now verified
+   live in isolation. STT (`transcribe`/`translate`) and TTS (`speak`) are wired but
+   untested — run `HOW_TO_USE.md` §5 (the `say`/`afconvert` trick) next.
+2. Frontend not started — `frontend/` doesn't exist yet.
 3. Stretch acts (DPDP, IT Act, Karnataka interest-cap) not downloaded.
-4. `DEMO_MODE` cached fallback has no cached data — nothing to cache until one full live
-   pipeline run succeeds.
-5. No smoke tests written yet (`AGENTS.md`'s "one per Sarvam-tier wrapper" testing bar).
+4. `DEMO_MODE` cached fallback has no cached data.
+5. No smoke tests written yet.
+6. Tier 2/3 cascade still stubbed only, deliberately.

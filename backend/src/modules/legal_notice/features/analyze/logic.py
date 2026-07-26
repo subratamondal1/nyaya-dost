@@ -1,4 +1,5 @@
 import base64
+import json
 
 from src.core.logger import get_logger
 from src.core.memory import Memory
@@ -19,6 +20,37 @@ SYSTEM_PROMPT = (
     "say so plainly instead of guessing."
 )
 
+EXTRACTION_SYSTEM_PROMPT = (
+    "Extract case facts from the user's message as strict JSON only, no prose, no markdown "
+    'fences. Schema: {"lender_name": string|null, "loan_amount": string|null, '
+    '"threat_type": string|null}. Use null for anything not mentioned.'
+)
+
+FACT_KEYS = ("lender_name", "loan_amount", "threat_type")
+
+
+def extract_facts(memory: Memory, session_id: str, english_query: str) -> None:
+    raw = sarvam.chat_complete(
+        EXTRACTION_SYSTEM_PROMPT, english_query, model="sarvam-30b", max_tokens=1536
+    )
+    cleaned = (
+        raw.strip()
+        .removeprefix("```json")
+        .removeprefix("```")
+        .removesuffix("```")
+        .strip()
+    )
+    try:
+        parsed = json.loads(cleaned)
+    except json.JSONDecodeError:
+        logger.warning("fact_extraction_unparseable", raw=raw)
+        return
+
+    for key in FACT_KEYS:
+        value = parsed.get(key)
+        if value:
+            memory.set_fact(session_id, key, str(value))
+
 
 async def analyze(
     audio_bytes: bytes,
@@ -36,6 +68,7 @@ async def analyze(
     memory.add_turn(
         session_id, "user", english_query, verbatim_hinglish=verbatim["transcript"]
     )
+    extract_facts(memory, session_id, english_query)
 
     citations = retrieval.retrieve(english_query)
     facts = memory.get_facts(session_id)

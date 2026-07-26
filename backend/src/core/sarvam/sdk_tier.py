@@ -51,12 +51,20 @@ def speak(text: str, target_lang_code: str, speaker: str = "anushka") -> bytes:
     return base64.b64decode(audio_b64)
 
 
-def chat_complete(system_prompt: str, user_prompt: str, max_tokens: int = 512) -> str:
+def chat_complete(
+    system_prompt: str,
+    user_prompt: str,
+    model: str = "sarvam-105b",
+    max_tokens: int = 2048,
+    reasoning_effort: str = "low",
+) -> str:
     resp = get_client().chat.completions(
         messages=[
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt},
         ],
+        model=model,
         max_tokens=max_tokens,
+        reasoning_effort=reasoning_effort,
     )
-    return resp.choices[0].message.content
+    return resp.choices[0].message.content or ""
