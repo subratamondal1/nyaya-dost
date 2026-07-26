@@ -7,11 +7,23 @@ type OrbProps = {
   readonly speed?: number;
 };
 
+const HEX_RE = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i;
+
 function hexToRgba(hex: string, alpha: number): string {
-  const clean: string = hex.replace("#", "");
-  const r: number = Number.parseInt(clean.substring(0, 2), 16);
-  const g: number = Number.parseInt(clean.substring(2, 4), 16);
-  const b: number = Number.parseInt(clean.substring(4, 6), 16);
+  const match: RegExpMatchArray | null = hex.trim().match(HEX_RE);
+  if (!match) return `rgba(0,0,0,${alpha})`;
+
+  const clean: string = match[1];
+  const full: string =
+    clean.length === 3
+      ? clean
+          .split("")
+          .map((c: string): string => c + c)
+          .join("")
+      : clean;
+  const r: number = Number.parseInt(full.substring(0, 2), 16);
+  const g: number = Number.parseInt(full.substring(2, 4), 16);
+  const b: number = Number.parseInt(full.substring(4, 6), 16);
   return `rgba(${r},${g},${b},${alpha})`;
 }
 
@@ -42,9 +54,10 @@ export function Orb({ size = 220, speed = 1 }: OrbProps): React.JSX.Element {
     const root: HTMLElement = document.documentElement;
 
     function orbColor(): string {
-      return (
-        getComputedStyle(root).getPropertyValue("--ink").trim() || "#000000"
-      );
+      const value: string = getComputedStyle(root)
+        .getPropertyValue("--ink")
+        .trim();
+      return HEX_RE.test(value) ? value : "#000000";
     }
 
     function render(): void {
