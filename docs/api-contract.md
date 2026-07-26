@@ -21,6 +21,8 @@ The voice response uses the `language_code` returned by Saarika transcription, s
 
 Greeting and product-capability replies are localized and cached by reply text and target language, including their TTS audio. Repeated simple requests therefore skip translation and speech generation.
 
+An empty voice transcription bypasses translation, retrieval, and agents. It returns a cached Hindi LegalFriend introduction asking the user to speak again.
+
 ## Request — `POST /api/v1/analyze/text`, application/json
 
 | Field | Type | Required | Notes |
@@ -111,3 +113,4 @@ For LAN-phone demo testing, backend sets `CORS_EXTRA_ORIGINS` in `backend/.env` 
 | 2026-07-26 | Current-source text greeting graph | Passed | `Hi` reached the deterministic greeting branch in one agent step, returned no citations, and did not invoke retrieval. |
 | 2026-07-26 | Kannada voice-language propagation | Passed | A mocked `kn-IN` Saarika transcription produced a `kn-IN` translated transcript and TTS request. |
 | 2026-07-26 | Kannada chat and simple-response cache | Passed | A mocked `kn-IN` capability request produced Kannada in both `summary_card` and `advice.transcript`. Two requests made one translation and one TTS call. |
+| 2026-07-26 | Empty voice fallback | Passed | An empty transcription returned the Hindi app introduction with one TTS call and no translation or agent execution. |
