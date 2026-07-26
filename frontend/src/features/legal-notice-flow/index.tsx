@@ -34,6 +34,7 @@ export function LegalNoticeFlow(): React.JSX.Element {
 
   const handleRecord = async (): Promise<void> => {
     if (recorder.state !== "recording") {
+      pipeline.clearError();
       await recorder.start();
       return;
     }
@@ -42,11 +43,13 @@ export function LegalNoticeFlow(): React.JSX.Element {
   };
 
   const startVoice = async (): Promise<void> => {
+    pipeline.clearError();
     setStage("conversation");
     await recorder.start();
   };
 
   const handlePhotoCaptured = async (image: Blob): Promise<void> => {
+    pipeline.clearError();
     setDocumentImage(image);
     setStage("conversation");
     await recorder.start();

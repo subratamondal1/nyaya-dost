@@ -15,6 +15,7 @@ import type { UiStrings } from "@/shared/lib/uiStrings";
 import { AgentSteps } from "@/shared/ui/AgentSteps";
 import { CameraCapture } from "@/shared/ui/CameraCapture";
 import { Citation } from "@/shared/ui/Citation";
+import { ErrorIllustration } from "@/shared/ui/ErrorIllustration";
 import {
   CameraIcon,
   MicIcon,
@@ -43,6 +44,20 @@ function splitHeadline(text: string): { headline: string; body: string } {
     headline: match[1].replace(/^[#*\s]+/, ""),
     body: text.slice(match[0].length).trim(),
   };
+}
+
+function ErrorCard({
+  message,
+}: {
+  readonly message: string;
+}): React.JSX.Element {
+  return (
+    <div className="error-card">
+      <ErrorIllustration />
+      <p className="error-card-title">Hmm, that didn't go through</p>
+      <p className="error-card-detail">{message}</p>
+    </div>
+  );
 }
 
 function citeIndex(children: ReactNode): number {
@@ -226,34 +241,43 @@ export function ConversationScreen({
       ) : (
         <div className="conversation-transcript">
           {turns.length === 0 && !isThinking ? (
-            <p className="listen-status">{strings.emptyState}</p>
-          ) : (
-            turns.map(
-              (turn: ConversationTurn, index: number): React.JSX.Element => {
-                const isLatest: boolean = index === turns.length - 1;
-                return (
-                  <div key={turn.id} ref={isLatest ? latestTurnRef : undefined}>
-                    <VerdictCard turn={turn} autoPlay={isLatest} />
-                  </div>
-                );
-              },
-            )
-          )}
-          {isThinking ? (
-            <div ref={stepsRef}>
-              <p className="think-status">{strings.thinking}</p>
-              <AgentSteps active={isThinking} />
-              <p className="think-substatus">{thinkingStatus}</p>
+            <div
+              className="empty-state-center"
+              role={error ? "alert" : undefined}
+            >
+              {error ? (
+                <ErrorCard message={error} />
+              ) : (
+                <p className="listen-status">{strings.emptyState}</p>
+              )}
             </div>
-          ) : null}
+          ) : (
+            <>
+              {turns.map(
+                (turn: ConversationTurn, index: number): React.JSX.Element => {
+                  const isLatest: boolean = index === turns.length - 1;
+                  return (
+                    <div
+                      key={turn.id}
+                      ref={isLatest ? latestTurnRef : undefined}
+                    >
+                      <VerdictCard turn={turn} autoPlay={isLatest} />
+                    </div>
+                  );
+                },
+              )}
+              {isThinking ? (
+                <div ref={stepsRef}>
+                  <p className="think-status">{strings.thinking}</p>
+                  <AgentSteps active={isThinking} />
+                  <p className="think-substatus">{thinkingStatus}</p>
+                </div>
+              ) : null}
+              {error && !isThinking ? <ErrorCard message={error} /> : null}
+            </>
+          )}
         </div>
       )}
-
-      {error ? (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      ) : null}
 
       <div className="listen-controls">
         <button

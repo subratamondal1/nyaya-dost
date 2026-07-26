@@ -15,6 +15,7 @@ type PipelineState = {
 export type AnalyzePipeline = PipelineState & {
   readonly submit: (audio: Blob, sessionId: string) => Promise<void>;
   readonly reset: () => void;
+  readonly clearError: () => void;
 };
 
 const loadingStatuses: readonly string[] = [
@@ -98,5 +99,11 @@ export function useAnalyzePipeline(): AnalyzePipeline {
     setState(initialState);
   }, [state.turns]);
 
-  return { ...state, submit, reset };
+  const clearError = useCallback((): void => {
+    setState(
+      (current: PipelineState): PipelineState => ({ ...current, error: null }),
+    );
+  }, []);
+
+  return { ...state, submit, reset, clearError };
 }
