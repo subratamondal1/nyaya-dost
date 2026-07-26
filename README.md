@@ -67,9 +67,15 @@ The final answer is translated and spoken back via Sarvam TTS, chunked to respec
 3. Open `http://localhost:3000`. The FastAPI service is available at
    `http://localhost:8000`, with health checks at `/healthz` and `/readyz`.
 
-The first backend startup downloads the embedding models and builds the embedded Qdrant
-index, so it takes longer than later starts. Docker volumes persist the model cache,
-Qdrant index, and SQLite conversation memory across restarts.
+The first image build downloads the embedding models and builds the embedded Qdrant index.
+Docker caches those layers, so later builds skip that work unless the backend dependencies
+or retrieval setup changes. Docker volumes persist the model cache, Qdrant index, and
+SQLite conversation memory across restarts.
+
+Both services run as non-root users on distroless runtime images. Compose also makes the
+container filesystems read-only, drops every Linux capability, enables no-new-privileges,
+and limits process counts. Only the three backend data volumes and bounded temporary
+filesystems remain writable.
 
 To stop the app, press `Ctrl+C`, then run:
 
