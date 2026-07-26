@@ -869,6 +869,10 @@ button {
   gap: 0.65rem;
   padding: 0.55rem 0.9rem;
   border-bottom: 1px solid var(--hair);
+  animation: lf-fade-in 0.3s ease-out;
+}
+.agent-step-row[data-beam="on"] {
+  background: var(--surface);
 }
 .agent-step-row:last-child {
   border-bottom: 0;

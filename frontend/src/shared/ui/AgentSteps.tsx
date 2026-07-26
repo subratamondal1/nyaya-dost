@@ -2,8 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 
-type StepStatus = "idle" | "running" | "done";
-
 type StepDef = {
   readonly id: string;
   readonly label: string;
@@ -73,42 +71,35 @@ export function AgentSteps({
 
   if (!active) return null;
 
-  const completed: number = stepIndex;
+  const revealed: readonly StepDef[] = STEPS.slice(0, stepIndex + 1);
 
   return (
-    <div className="agent-steps lf-border-beam" data-beam="on">
+    <div className="agent-steps">
       <div className="agent-steps-header">
         <span className="agent-steps-title">Agent Pipeline</span>
-        <span className="agent-steps-meta">
-          {completed} of {STEPS.length}
-        </span>
+        <span className="agent-steps-meta">{stepIndex} done</span>
       </div>
-      {STEPS.map((step: StepDef, index: number): React.JSX.Element => {
-        const status: StepStatus =
-          index < stepIndex ? "done" : index === stepIndex ? "running" : "idle";
+      {revealed.map((step: StepDef, index: number): React.JSX.Element => {
+        const isRunning: boolean = index === stepIndex;
         return (
-          <div className="agent-step-row" key={step.id}>
+          <div
+            className={`agent-step-row ${isRunning ? "lf-border-beam" : ""}`}
+            data-beam={isRunning ? "on" : "off"}
+            key={step.id}
+          >
             <span className="agent-step-icon">
-              {status === "done" ? (
-                <span className="agent-step-icon-done">✓</span>
-              ) : status === "running" ? (
+              {isRunning ? (
                 <span className="agent-step-icon-running" />
               ) : (
-                <span className="agent-step-icon-idle" />
+                <span className="agent-step-icon-done">✓</span>
               )}
             </span>
             <span className="agent-step-label">
               {step.label}
               <span className="agent-step-detail">{step.detail}</span>
             </span>
-            <span
-              className={`agent-step-status ${status === "running" ? "running" : ""}`}
-            >
-              {status === "idle"
-                ? "Queued"
-                : status === "running"
-                  ? "Running"
-                  : "Done"}
+            <span className={`agent-step-status ${isRunning ? "running" : ""}`}>
+              {isRunning ? "Running" : "Done"}
             </span>
           </div>
         );
