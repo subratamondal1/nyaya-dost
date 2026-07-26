@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { unlockAudioPlayback } from "@/shared/lib/audioUnlock";
 import type { AppLanguageCode } from "@/shared/lib/languages";
 import { useUiLanguage } from "@/shared/lib/useUiLanguage";
 import { BackIcon, PlusIcon } from "@/shared/ui/icons";
@@ -34,6 +35,7 @@ export function LegalNoticeFlow(): React.JSX.Element {
 
   const handleRecord = useCallback(async (): Promise<void> => {
     if (recorder.state !== "recording") {
+      unlockAudioPlayback();
       pipeline.clearError();
       await recorder.start();
       return;
@@ -59,12 +61,14 @@ export function LegalNoticeFlow(): React.JSX.Element {
   }, [recorder.state, recorder.elapsedSeconds, handleRecord]);
 
   const startVoice = async (): Promise<void> => {
+    unlockAudioPlayback();
     pipeline.clearError();
     setStage("conversation");
     await recorder.start();
   };
 
   const handlePhotoCaptured = async (image: Blob): Promise<void> => {
+    unlockAudioPlayback();
     pipeline.clearError();
     setDocumentImage(image);
     setStage("conversation");
