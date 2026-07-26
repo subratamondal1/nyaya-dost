@@ -11,33 +11,33 @@ type StepDef = {
 const STEPS: readonly StepDef[] = [
   {
     id: "intent",
-    label: "Intent Agent",
-    detail: "Classifying what kind of question this is",
+    label: "Understanding your question",
+    detail: "Working out what kind of help you need",
   },
   {
     id: "facts",
-    label: "Facts Agent",
-    detail: "Extracting lender, amount, threat type",
+    label: "Noting the details",
+    detail: "Lender, amount, and the nature of the threat",
   },
   {
     id: "retrieval",
-    label: "Retrieval",
-    detail: "Searching the statutory corpus",
+    label: "Searching the law",
+    detail: "Looking through the relevant statutes",
   },
   {
     id: "advocate",
-    label: "Advocate Agent",
-    detail: "Drafting a grounded answer",
+    label: "Drafting your answer",
+    detail: "Grounding the answer in what was found",
   },
   {
     id: "critic",
-    label: "Critic Agent",
-    detail: "Checking the draft against the excerpts",
+    label: "Double-checking the details",
+    detail: "Making sure the answer matches the law",
   },
   {
     id: "judge",
-    label: "Judge Agent",
-    detail: "Finalizing the answer and citations",
+    label: "Finalizing your answer",
+    detail: "Confirming the citations before sending",
   },
 ];
 
@@ -76,7 +76,7 @@ export function AgentSteps({
   return (
     <div className="agent-steps">
       <div className="agent-steps-header">
-        <span className="agent-steps-title">Agent Pipeline</span>
+        <span className="agent-steps-title">How I'm working on this</span>
         <span className="agent-steps-meta">{stepIndex} done</span>
       </div>
       {revealed.map((step: StepDef, index: number): React.JSX.Element => {
