@@ -1,7 +1,9 @@
 import orjson
 
-from src.core.sarvam import client as sarvam
-from src.modules.legal_notice.features.analyze.agents.parsing import parse_json_response
+from src.modules.legal_notice.features.analyze.agents.parsing import (
+    StructuredOutputError,
+    complete_structured,
+)
 from src.modules.legal_notice.features.analyze.state import (
     CritiqueDecision,
     JudgeDecision,
@@ -24,10 +26,15 @@ def judge_draft(
         f"Draft: {draft.model_dump_json()}\n\nCritique: {critique.model_dump_json()}\n\n"
         f"Statutory excerpts: {orjson.dumps(citations).decode()}"
     )
-    raw: str = sarvam.chat_complete(
-        JUDGE_PROMPT,
-        user_prompt,
-        model="sarvam-105b",
-        max_tokens=2048,
-    )
-    return parse_json_response(raw, JudgeDecision)
+    try:
+        return complete_structured(
+            JUDGE_PROMPT,
+            user_prompt,
+            JudgeDecision,
+            max_tokens=2048,
+        )
+    except StructuredOutputError:
+        return JudgeDecision(
+            verdict="abstain",
+            abstention_reason="Structured final review unavailable",
+        )

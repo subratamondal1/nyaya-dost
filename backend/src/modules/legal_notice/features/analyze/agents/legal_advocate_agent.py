@@ -1,8 +1,14 @@
 import orjson
 
-from src.core.sarvam import client as sarvam
-from src.modules.legal_notice.features.analyze.agents.parsing import parse_json_response
-from src.modules.legal_notice.features.analyze.state import CaseFacts, LegalDraft
+from src.modules.legal_notice.features.analyze.agents.parsing import (
+    StructuredOutputError,
+    complete_structured,
+)
+from src.modules.legal_notice.features.analyze.state import (
+    CaseFacts,
+    LegalClaim,
+    LegalDraft,
+)
 
 ADVOCATE_PROMPT: str = """You are an Indian legal first-responder.
 Use only the supplied statutory excerpts. Do not make a legal claim unless its citation_id appears in the supplied excerpts.
@@ -25,10 +31,23 @@ def draft_legal_answer(
         f"History: {history or 'none'}\n\nEvidence: {evidence}\n\n"
         f"Revision instructions: {repairs}"
     )
-    raw: str = sarvam.chat_complete(
-        ADVOCATE_PROMPT,
-        user_prompt,
-        model="sarvam-105b",
-        max_tokens=2048,
-    )
-    return parse_json_response(raw, LegalDraft)
+    try:
+        return complete_structured(
+            ADVOCATE_PROMPT,
+            user_prompt,
+            LegalDraft,
+            max_tokens=2048,
+        )
+    except StructuredOutputError:
+        return LegalDraft(
+            draft_answer="The available evidence could not be assessed reliably.",
+            claims=[
+                LegalClaim(
+                    claim="No supported legal conclusion is available.",
+                    citation_ids=[],
+                    evidence_strength="insufficient",
+                )
+            ],
+            missing_information=["A valid structured legal assessment"],
+            answer_scope="safe abstention",
+        )

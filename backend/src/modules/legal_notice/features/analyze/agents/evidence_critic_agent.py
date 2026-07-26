@@ -1,7 +1,9 @@
 import orjson
 
-from src.core.sarvam import client as sarvam
-from src.modules.legal_notice.features.analyze.agents.parsing import parse_json_response
+from src.modules.legal_notice.features.analyze.agents.parsing import (
+    StructuredOutputError,
+    complete_structured,
+)
 from src.modules.legal_notice.features.analyze.state import CritiqueDecision, LegalDraft
 
 CRITIC_PROMPT: str = """Audit a legal draft against the supplied statutory excerpts.
@@ -18,9 +20,16 @@ def critique_draft(
         f"Draft: {draft.model_dump_json()}\n\n"
         f"Statutory excerpts: {orjson.dumps(citations).decode()}"
     )
-    raw: str = sarvam.chat_complete(
-        CRITIC_PROMPT,
-        user_prompt,
-        max_tokens=1536,
-    )
-    return parse_json_response(raw, CritiqueDecision)
+    try:
+        return complete_structured(
+            CRITIC_PROMPT,
+            user_prompt,
+            CritiqueDecision,
+            max_tokens=1536,
+        )
+    except StructuredOutputError:
+        return CritiqueDecision(
+            sufficient=False,
+            defects=["Structured evidence critique unavailable"],
+            repair_instructions=["Do not release unverified legal claims"],
+        )

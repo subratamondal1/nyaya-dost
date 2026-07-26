@@ -1,8 +1,7 @@
-import orjson
-from pydantic import ValidationError
-
-from src.core.sarvam import client as sarvam
-from src.modules.legal_notice.features.analyze.agents.parsing import parse_json_response
+from src.modules.legal_notice.features.analyze.agents.parsing import (
+    StructuredOutputError,
+    complete_structured,
+)
 from src.modules.legal_notice.features.analyze.state import IntentDecision
 
 INTENT_PROMPT: str = """Classify the user message for an Indian legal first-responder.
@@ -73,14 +72,14 @@ def classify_intent(english_query: str, recent_history: str) -> IntentDecision:
             reason="deterministic_legal_query",
         )
     user_prompt: str = f"Recent conversation:\n{recent_history or 'none'}\n\nUser message:\n{english_query}"
-    raw: str = sarvam.chat_complete(
-        INTENT_PROMPT,
-        user_prompt,
-        max_tokens=512,
-    )
     try:
-        return parse_json_response(raw, IntentDecision)
-    except (orjson.JSONDecodeError, ValidationError):
+        return complete_structured(
+            INTENT_PROMPT,
+            user_prompt,
+            IntentDecision,
+            max_tokens=512,
+        )
+    except StructuredOutputError:
         return IntentDecision(
             intent="clarification",
             needs_retrieval=False,
