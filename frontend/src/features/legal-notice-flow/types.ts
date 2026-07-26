@@ -1,6 +1,6 @@
 import type { AnalyzeResponse } from "@/features/legal-notice-flow/schemas/analyze.schema";
 
-export type FlowStage = "arrive" | "listen" | "think" | "know" | "choose";
+export type FlowStage = "arrive" | "conversation";
 
 export type Language = "en-IN" | "hi-IN";
 

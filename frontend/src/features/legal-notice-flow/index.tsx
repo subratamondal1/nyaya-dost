@@ -4,10 +4,7 @@ import { useEffect, useState } from "react";
 import { BackIcon } from "@/shared/ui/icons";
 import { ThemeToggle } from "@/shared/ui/ThemeToggle";
 import { ArriveScreen } from "./components/ArriveScreen";
-import { ChooseScreen } from "./components/ChooseScreen";
-import { KnowScreen } from "./components/KnowScreen";
-import { ListenScreen } from "./components/ListenScreen";
-import { ThinkScreen } from "./components/ThinkScreen";
+import { ConversationScreen } from "./components/ConversationScreen";
 import { useAnalyzePipeline } from "./hooks/useAnalyzePipeline";
 import { useRecorder } from "./hooks/useRecorder";
 import type { FlowStage } from "./types";
@@ -31,12 +28,6 @@ export function LegalNoticeFlow(): React.JSX.Element {
 
   useEffect((): void => setSessionId(getSessionId()), []);
 
-  useEffect((): void => {
-    if (pipeline.isLoading) setStage("think");
-    if (pipeline.turns.length > 0 && !pipeline.isLoading) setStage("know");
-    if (pipeline.error) setStage("listen");
-  }, [pipeline.error, pipeline.isLoading, pipeline.turns.length]);
-
   const handleRecord = async (): Promise<void> => {
     if (recorder.state !== "recording") {
       await recorder.start();
@@ -47,13 +38,13 @@ export function LegalNoticeFlow(): React.JSX.Element {
   };
 
   const startVoice = async (): Promise<void> => {
-    setStage("listen");
+    setStage("conversation");
     await recorder.start();
   };
 
   const handlePhotoCaptured = async (image: Blob): Promise<void> => {
     setDocumentImage(image);
-    setStage("listen");
+    setStage("conversation");
     await recorder.start();
   };
 
@@ -90,26 +81,16 @@ export function LegalNoticeFlow(): React.JSX.Element {
           }
         />
       ) : null}
-      {stage === "listen" ? (
-        <ListenScreen
+      {stage === "conversation" ? (
+        <ConversationScreen
+          turns={pipeline.turns}
           isRecording={recorder.state === "recording"}
+          isThinking={pipeline.isLoading}
+          thinkingStatus={pipeline.status}
           error={recorder.error ?? pipeline.error}
           onRecord={(): void => void handleRecord()}
           onCameraCapture={(image: Blob): void => setDocumentImage(image)}
           onFileUpload={(image: Blob): void => setDocumentImage(image)}
-        />
-      ) : null}
-      {stage === "think" ? <ThinkScreen status={pipeline.status} /> : null}
-      {stage === "know" && pipeline.turns.length > 0 ? (
-        <KnowScreen
-          turns={pipeline.turns}
-          onContinue={(): void => setStage("choose")}
-          onRestart={restart}
-        />
-      ) : null}
-      {stage === "choose" ? (
-        <ChooseScreen
-          onContinue={(): void => setStage("listen")}
           onRestart={restart}
         />
       ) : null}
