@@ -8,7 +8,14 @@ import type {
 import type { ConversationTurn } from "@/features/legal-notice-flow/types";
 import { useCanUseLiveCamera } from "@/shared/hooks/useCanUseLiveCamera";
 import { CameraCapture } from "@/shared/ui/CameraCapture";
-import { CameraIcon, MicIcon, StopIcon, UploadIcon } from "@/shared/ui/icons";
+import {
+  CameraIcon,
+  MicIcon,
+  PlusIcon,
+  SpeakerIcon,
+  StopIcon,
+  UploadIcon,
+} from "@/shared/ui/icons";
 import { Orb } from "@/shared/ui/Orb";
 
 type ConversationScreenProps = {
@@ -67,30 +74,34 @@ function VerdictCard({
         {result.advice.verbatim_transcript}
       </p>
       <article className="verdict-card">
-        <h2 className="verdict-headline">{headline}</h2>
+        <div className="verdict-headline-row">
+          <h2 className="verdict-headline">{headline}</h2>
+          {turn.audioUrl ? (
+            <button
+              type="button"
+              className="replay-control"
+              onClick={togglePlayback}
+              aria-label={
+                isPlaying ? "Pause reply audio" : "Replay reply audio"
+              }
+            >
+              <SpeakerIcon className="icon-sm" />
+            </button>
+          ) : null}
+        </div>
         {body ? <p className="verdict-body">{body}</p> : null}
         {topCitation ? (
           <p className="verdict-citation">{topCitation.citation_string}</p>
         ) : null}
         {turn.audioUrl ? (
-          <>
-            <button
-              type="button"
-              className="pill-button pill-primary verdict-listen"
-              onClick={togglePlayback}
-            >
-              <span aria-hidden="true">{isPlaying ? "❚❚" : "🔊"}</span>
-              <span>सुनें</span>
-            </button>
-            <audio
-              ref={audioRef}
-              className="hidden"
-              src={turn.audioUrl}
-              onEnded={(): void => setIsPlaying(false)}
-            >
-              <track kind="captions" default label="Reply transcript" />
-            </audio>
-          </>
+          <audio
+            ref={audioRef}
+            className="hidden"
+            src={turn.audioUrl}
+            onEnded={(): void => setIsPlaying(false)}
+          >
+            <track kind="captions" default label="Reply transcript" />
+          </audio>
         ) : null}
         {result.citations.length > 1 ? (
           <details className="verdict-more-citations">
@@ -199,11 +210,6 @@ export function ConversationScreen({
               },
             )
           )}
-          {turns.length > 0 ? (
-            <button type="button" className="secondary" onClick={onRestart}>
-              Start a new conversation
-            </button>
-          ) : null}
         </div>
       )}
 
@@ -244,6 +250,14 @@ export function ConversationScreen({
           aria-label="Upload a photo"
         >
           <UploadIcon className="icon-sm" />
+        </button>
+        <button
+          type="button"
+          className="upload-control"
+          onClick={onRestart}
+          aria-label="Start a new conversation"
+        >
+          <PlusIcon className="icon-sm" />
         </button>
       </div>
       <div className="recording-progress" />
