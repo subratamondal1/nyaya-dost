@@ -54,6 +54,11 @@ export function LegalNoticeFlow(): React.JSX.Element {
     if (sessionId) await pipeline.submit(audio, sessionId);
   };
 
+  const startVoice = async (): Promise<void> => {
+    setStage("listen");
+    await recorder.start();
+  };
+
   const restart = (): void => {
     const nextSessionId: string = crypto.randomUUID();
     localStorage.setItem(sessionStorageKey, nextSessionId);
@@ -64,12 +69,8 @@ export function LegalNoticeFlow(): React.JSX.Element {
 
   return (
     <main className="flow">
-      <header className="chrome">
-        <span className="brand">Nyaya-Dost</span>
-        <span className="eyebrow">Legal first response</span>
-      </header>
       {stage === "arrive" ? (
-        <ArriveScreen onStart={(): void => setStage("listen")} />
+        <ArriveScreen onStart={(): void => void startVoice()} />
       ) : null}
       {stage === "listen" ? (
         <ListenScreen

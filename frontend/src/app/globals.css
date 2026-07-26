@@ -29,9 +29,9 @@ button {
 
 .flow {
   min-height: 100dvh;
-  max-width: 42rem;
-  margin: 0 auto;
-  padding: 1.5rem;
+  width: 100%;
+  padding: max(1.5rem, env(safe-area-inset-top)) 1.5rem
+    max(1.5rem, env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
 }
@@ -191,4 +191,143 @@ button {
 .audio {
   width: 100%;
   margin-top: 0.25rem;
+}
+
+.arrive-screen,
+.listen-screen {
+  min-height: calc(
+    100dvh -
+    max(3rem, env(safe-area-inset-top)) -
+    max(3rem, env(safe-area-inset-bottom))
+  );
+  display: flex;
+  flex-direction: column;
+}
+.arrive-screen {
+  justify-content: space-between;
+  padding: 14vh 0 5vh;
+}
+.arrive-intro {
+  text-align: center;
+}
+.arrive-wordmark {
+  margin: 0;
+  font-family: Georgia, serif;
+  font-size: clamp(3.15rem, 15vw, 4.5rem);
+  font-style: italic;
+  font-weight: 500;
+  letter-spacing: -0.08em;
+  line-height: 1;
+}
+.arrive-tagline {
+  margin: 0.85rem 0 0;
+  color: var(--muted);
+  font-size: 1rem;
+}
+.arrive-actions {
+  display: grid;
+  gap: 0.8rem;
+}
+.pill-button {
+  min-height: 4rem;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pill-primary {
+  border: 1px solid var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+.pill-secondary {
+  border: 1px solid var(--hair-strong);
+  background: transparent;
+  color: var(--ink);
+  font-weight: 500;
+}
+.pill-secondary:disabled,
+.camera-control:disabled {
+  opacity: 0.64;
+}
+.pill-secondary small {
+  display: block;
+  margin-top: 0.1rem;
+  color: var(--muted);
+  font-size: 0.65rem;
+  font-weight: 500;
+}
+.listen-screen {
+  position: relative;
+  justify-content: space-between;
+  padding: 0.25rem 0 0;
+}
+.connection-status {
+  margin: 0;
+  color: var(--muted);
+  letter-spacing: 0.14em;
+  font-size: 0.7rem;
+}
+.listen-center {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  margin-top: auto;
+  margin-bottom: auto;
+}
+.listen-status {
+  margin: 0;
+  font-size: 1.05rem;
+}
+.recording-privacy {
+  margin: 0;
+  color: var(--faint);
+  font-size: 0.72rem;
+  text-align: center;
+}
+.listen-controls {
+  display: grid;
+  grid-template-columns: 3rem 1fr 3rem;
+  align-items: center;
+  padding-bottom: 1.25rem;
+}
+.camera-control {
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 1px solid var(--hair-strong);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink);
+  font-size: 1.25rem;
+}
+.listen-record-control {
+  width: 4.75rem;
+  height: 4.75rem;
+  justify-self: center;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--danger);
+  cursor: pointer;
+}
+.listen-record-control span {
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  background: #fff;
+}
+.listen-record-control.recording span {
+  border-radius: 0.16rem;
+}
+.recording-progress {
+  position: absolute;
+  right: -1.5rem;
+  bottom: calc(-1 * max(1.5rem, env(safe-area-inset-bottom)));
+  left: -1.5rem;
+  height: 1px;
+  background: var(--hair-strong);
 }

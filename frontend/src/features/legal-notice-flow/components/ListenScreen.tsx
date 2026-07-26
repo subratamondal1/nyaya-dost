@@ -1,3 +1,5 @@
+import { Orb } from "@/shared/ui/Orb";
+
 type ListenScreenProps = {
   readonly isRecording: boolean;
   readonly error: string | null;
@@ -9,32 +11,44 @@ export function ListenScreen({
   error,
   onRecord,
 }: ListenScreenProps): React.JSX.Element {
-  const label: string = isRecording ? "Tap to finish" : "Tap to speak";
   return (
-    <section className="screen">
-      <p className="eyebrow">Speak naturally</p>
-      <h2>What happened?</h2>
-      <p className="copy">
-        Tell me what the lender said, or ask the legal question worrying you.
-      </p>
-      <button
-        type="button"
-        className={`record-button ${isRecording ? "recording" : ""}`}
-        onClick={onRecord}
-        aria-pressed={isRecording}
-      >
-        {label}
-      </button>
-      <p className="status">
-        {isRecording
-          ? "Listening… tap the red button when you are done."
-          : "Your recording stays on this phone until you send it."}
-      </p>
+    <section className="listen-screen">
+      <p className="connection-status">CONNECTED</p>
+      <div className="listen-center">
+        <Orb />
+        <p className="listen-status">
+          {isRecording ? "सुन रहा हूँ…" : "बोलने के लिए लाल बटन दबाएँ"}
+        </p>
+        <p className="recording-privacy">
+          रिकॉर्डिंग भेजने से पहले आपके फोन पर रहती है
+        </p>
+      </div>
       {error ? (
         <p className="error" role="alert">
           {error}
         </p>
       ) : null}
+      <div className="listen-controls">
+        <button
+          type="button"
+          className="camera-control"
+          disabled
+          aria-label="Photograph the notice"
+        >
+          □
+        </button>
+        <button
+          type="button"
+          className={`listen-record-control ${isRecording ? "recording" : ""}`}
+          onClick={onRecord}
+          aria-label={isRecording ? "Stop recording" : "Start recording"}
+          aria-pressed={isRecording}
+        >
+          <span />
+        </button>
+        <span className="control-spacer" />
+      </div>
+      <div className="recording-progress" />
     </section>
   );
 }
