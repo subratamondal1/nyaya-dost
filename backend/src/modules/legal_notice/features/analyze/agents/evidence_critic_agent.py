@@ -21,7 +21,6 @@ def critique_draft(
     raw: str = sarvam.chat_complete(
         CRITIC_PROMPT,
         user_prompt,
-        model="sarvam-30b",
         max_tokens=1536,
     )
     return parse_json_response(raw, CritiqueDecision)

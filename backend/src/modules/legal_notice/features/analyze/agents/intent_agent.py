@@ -76,7 +76,6 @@ def classify_intent(english_query: str, recent_history: str) -> IntentDecision:
     raw: str = sarvam.chat_complete(
         INTENT_PROMPT,
         user_prompt,
-        model="sarvam-30b",
         max_tokens=512,
     )
     try:

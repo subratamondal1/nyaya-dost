@@ -11,7 +11,6 @@ def extract_case_facts(english_query: str) -> CaseFacts:
     raw: str = sarvam.chat_complete(
         FACT_PROMPT,
         english_query,
-        model="sarvam-30b",
         max_tokens=768,
     )
     return parse_json_response(raw, CaseFacts)
