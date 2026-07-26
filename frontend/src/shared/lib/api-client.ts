@@ -47,6 +47,21 @@ export function toAudioUrl(audioPayloadB64: string): string {
   for (let index: number = 0; index < decoded.length; index += 1) {
     bytes[index] = decoded.charCodeAt(index);
   }
-  const blob: Blob = new Blob([buffer], { type: "audio/wav" });
+  const blob: Blob = new Blob([buffer], { type: detectAudioMimeType(bytes) });
   return URL.createObjectURL(blob);
+}
+
+function detectAudioMimeType(bytes: Uint8Array): string {
+  const signature: string = String.fromCharCode(...bytes.slice(0, 4));
+  if (signature === "RIFF") return "audio/wav";
+  if (signature === "OggS") return "audio/ogg";
+  if (signature === "ID3") return "audio/mpeg";
+  if (
+    bytes[0] === 0x1a &&
+    bytes[1] === 0x45 &&
+    bytes[2] === 0xdf &&
+    bytes[3] === 0xa3
+  )
+    return "audio/webm";
+  return "audio/mpeg";
 }
