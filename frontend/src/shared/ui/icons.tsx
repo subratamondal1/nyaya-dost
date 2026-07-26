@@ -32,6 +32,19 @@ export function CameraIcon({ className }: IconProps): React.JSX.Element {
   );
 }
 
+export function StopIcon({ className }: IconProps): React.JSX.Element {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      className={className}
+      aria-hidden="true"
+    >
+      <rect x="7" y="7" width="10" height="10" rx="2" />
+    </svg>
+  );
+}
+
 export function GlobeIcon({ className }: IconProps): React.JSX.Element {
   return (
     <svg

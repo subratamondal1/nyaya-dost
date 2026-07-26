@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { useCanUseLiveCamera } from "@/shared/hooks/useCanUseLiveCamera";
 import { CameraCapture } from "@/shared/ui/CameraCapture";
-import { CameraIcon, MicIcon, UploadIcon } from "@/shared/ui/icons";
+import { CameraIcon, MicIcon, StopIcon, UploadIcon } from "@/shared/ui/icons";
 import { Orb } from "@/shared/ui/Orb";
 
 type ListenScreenProps = {
@@ -85,12 +85,18 @@ export function ListenScreen({
         </button>
         <button
           type="button"
-          className="listen-record-control"
+          className={`listen-record-control ${isRecording ? "recording" : ""}`}
           onClick={onRecord}
-          aria-label={isRecording ? "Stop recording" : "Start recording"}
+          aria-label={
+            isRecording ? "Stop recording and send" : "Start recording"
+          }
           aria-pressed={isRecording}
         >
-          <MicIcon className="icon-sm" />
+          {isRecording ? (
+            <StopIcon className="icon-sm" />
+          ) : (
+            <MicIcon className="icon-sm" />
+          )}
         </button>
         <button
           type="button"

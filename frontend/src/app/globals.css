@@ -479,6 +479,11 @@ button {
   background: var(--ink);
   color: var(--paper);
   cursor: pointer;
+  transition: background 0.2s ease;
+}
+.listen-record-control.recording {
+  background: var(--danger);
+  color: #fff;
 }
 .icon-sm {
   width: 1.1rem;
