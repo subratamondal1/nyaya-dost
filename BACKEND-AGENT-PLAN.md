@@ -197,6 +197,52 @@ The proposed orchestration runtime is LangGraph because the flow now has explici
 5. No silent fallback from a failed judge to an unreviewed draft.
 6. No model receives legal corpus data unless the Intent Agent has selected `legal_question`.
 
-## 13. Migration rule
+## 13. Hard graph execution budget
+
+Every graph state must contain these fields.
+
+```json
+{
+  "agent_steps": 0,
+  "draft_count": 0,
+  "critic_revision_count": 0,
+  "judge_revision_count": 0
+}
+```
+
+| Branch | Maximum agent steps | Maximum drafts | Terminal condition |
+|---|---:|---:|---|
+| Greeting, capability, safety, clarification, unsupported | 1 | 0 | Intent Agent returns its bounded response. |
+| Legal answer accepted on first pass | 5 | 1 | Judge accepts the Advocate draft. |
+| Legal answer repaired by critic | 6 | 2 | Judge accepts or abstains after the repaired draft. |
+| Legal answer repaired by judge | 7 | 2 | Judge accepts the revised draft or abstains. |
+| Any malformed output, timeout, or budget breach | 7 | 2 | Return a localized safe fallback response. |
+
+Rule 1: `agent_steps` increments before every agent node executes.
+
+Rule 2: The graph must check `agent_steps >= 7` before taking any edge. At that limit it must route directly to `safe_abstention`.
+
+Rule 3: `draft_count` increments whenever the Legal Advocate Agent generates a draft. If `draft_count >= 2`, neither the critic nor judge may route back to the Advocate Agent.
+
+Rule 4: The Evidence Critic Agent has one repair edge only. If it finds defects after the second draft, it routes to `safe_abstention`.
+
+Rule 5: The Final Judge Agent has one repair edge only. If it rejects the second draft, it routes to `safe_abstention`.
+
+Rule 6: `safe_abstention` is terminal. It cannot call an agent, retrieval, translation model, or judge again. It returns a short localized message that says the available information is not sufficient for a reliable answer and asks for the minimum missing fact.
+
+```text
+Intent → Fact → Advocate → Critic → Judge → terminal
+                       ↑          │
+                       └──────────┘ one critic repair only
+
+Intent → Fact → Advocate → Critic → Judge → Advocate → Judge → terminal
+                                              ↑                 │
+                                              └─────────────────┘ one judge repair only
+
+Any attempt to take a third Advocate edge → safe_abstention
+Any attempt to execute step 8 → safe_abstention
+```
+
+## 14. Migration rule
 
 The existing linear pipeline remains the baseline until the new graph passes the evaluation set. The graph should be enabled behind `AGENT_GRAPH_ENABLED` so the backend can compare linear and multi-agent results on the same request set before making the graph the default.
