@@ -39,11 +39,18 @@ export function Orb({ size = 220, speed = 1 }: OrbProps): React.JSX.Element {
     const reduceMotion: boolean = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;
+    const root: HTMLElement = document.documentElement;
+
+    function orbColor(): string {
+      return (
+        getComputedStyle(root).getPropertyValue("--ink").trim() || "#000000"
+      );
+    }
 
     function render(): void {
       if (!context) return;
       context.clearRect(0, 0, pixelSize, pixelSize);
-      const color: string = "#ffffff";
+      const color: string = orbColor();
       const breathe: number = Math.sin(t) * pixelSize * 0.012;
       const r1: number = base + breathe;
 

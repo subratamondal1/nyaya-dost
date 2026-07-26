@@ -217,8 +217,6 @@ export function ConversationScreen({
 
   return (
     <section className="listen-screen">
-      <p className="connection-status">{strings.connected}</p>
-
       {voiceModeActive ? (
         <div className="listen-center">
           <Orb size={isThinking ? 140 : 220} speed={isThinking ? 1.8 : 1} />
