@@ -19,7 +19,7 @@ export async function analyzeAudio(
   formData.append("audio", audio, "question.webm");
 
   const response: Response = await fetch(
-    `${siteConfig.apiBaseUrl}/api/v1/analyze`,
+    `${siteConfig.apiBaseUrl}/api/v1/analyze/voice`,
     {
       method: "POST",
       headers: { "X-Session-Id": sessionId },
