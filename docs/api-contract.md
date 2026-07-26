@@ -88,9 +88,19 @@ For LAN-phone demo testing, backend sets `CORS_EXTRA_ORIGINS` in `backend/.env` 
 
 | Item | Backend | Frontend | Verified |
 |---|---|---|---|
-| `analyze/text` full pipeline | Ready | N/A | **Verified live** — real citation, translation, TTS, multi-turn memory |
-| `analyze/voice` multipart upload | Ready | Pending | Pending — STT calls untested against real audio |
-| Success response | Ready | Pending | Verified via `analyze/text` |
-| Localized errors | Ready | Pending | Verified live — bad model name → correct `message_user` |
-| Audio playback | Ready | Pending | Backend confirmed (real audio bytes returned); frontend playback untested |
-| LAN phone demo | Ready | Pending | Pending |
+| `analyze/text` full pipeline | Ready | N/A | Verified live on 2026-07-26 with a legal-threat query |
+| `analyze/voice` multipart upload | Ready | Ready | Route and required `audio` field validated. Browser microphone upload awaits retry. |
+| Success response | Ready | Ready | Live text response contains every required contract field. |
+| Localized errors | Ready | Ready | Backend returns `message_user`, frontend renders it verbatim. |
+| Audio playback | Ready | Ready | Response audio bytes validated. Browser playback awaits microphone-route success. |
+| LAN phone demo | Ready | Ready | Pending same-network device test. |
+
+## Contract validation log
+
+| Date | Check | Result | Evidence |
+|---|---|---|---|
+| 2026-07-26 | `GET /healthz` | Passed | HTTP 200 with `{"status":"ok"}`. |
+| 2026-07-26 | `GET /readyz` | Passed | HTTP 200 with `{"status":"ready"}`. |
+| 2026-07-26 | `POST /api/v1/analyze/text` | Passed | HTTP 200. Validated non-empty `summary_card`, `citations`, and every `advice` field, including audio bytes. |
+| 2026-07-26 | `POST /api/v1/analyze/voice` without `audio` | Passed | HTTP 422. FastAPI enforces the required multipart audio field. |
+| 2026-07-26 | Frontend voice route | Corrected | Frontend now calls `/api/v1/analyze/voice`. The prior `/api/v1/analyze` route caused the user-visible generic error. |
