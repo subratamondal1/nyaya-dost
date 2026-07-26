@@ -11,6 +11,11 @@ import type {
 import type { ConversationTurn } from "@/features/legal-notice-flow/types";
 import { useCanUseLiveCamera } from "@/shared/hooks/useCanUseLiveCamera";
 import { rehypeCitations } from "@/shared/lib/rehypeCitations";
+import {
+  getSharedAudioElement,
+  pauseTurnAudio,
+  playTurnAudio,
+} from "@/shared/lib/turnAudioPlayer";
 import type { UiStrings } from "@/shared/lib/uiStrings";
 import { AgentSteps } from "@/shared/ui/AgentSteps";
 import { CameraCapture } from "@/shared/ui/CameraCapture";
@@ -37,8 +42,6 @@ type ConversationScreenProps = {
   readonly onCameraCapture: (image: Blob) => void;
   readonly onFileUpload: (image: Blob) => void;
 };
-
-let currentlyPlayingAudio: HTMLAudioElement | null = null;
 
 function splitHeadline(text: string): { headline: string; body: string } {
   const match = text.match(/^(.*?[.!?।])(\s|$)/);
@@ -72,50 +75,18 @@ function citeIndex(children: ReactNode): number {
 
 function VerdictCard({
   turn,
-  autoPlay,
+  isPlaying,
+  autoplayFailed,
+  onToggle,
 }: {
   readonly turn: ConversationTurn;
-  readonly autoPlay: boolean;
+  readonly isPlaying: boolean;
+  readonly autoplayFailed: boolean;
+  readonly onToggle: () => void;
 }): React.JSX.Element {
-  const audioRef = useRef<HTMLAudioElement>(null);
-  const [isPlaying, setIsPlaying] = useState<boolean>(false);
-  const [autoplayFailed, setAutoplayFailed] = useState<boolean>(false);
   const result: AnalyzeResponse = turn.result;
   const { headline, body } = splitHeadline(result.advice.transcript);
   const topCitation: CitationType | undefined = result.citations[0];
-
-  useEffect((): void => {
-    if (!autoPlay) return;
-    const audio: HTMLAudioElement | null = audioRef.current;
-    if (!audio) return;
-    if (currentlyPlayingAudio && currentlyPlayingAudio !== audio) {
-      currentlyPlayingAudio.pause();
-    }
-    audio
-      .play()
-      .then((): void => {
-        currentlyPlayingAudio = audio;
-        setIsPlaying(true);
-      })
-      .catch((): void => setAutoplayFailed(true));
-  }, [autoPlay]);
-
-  function togglePlayback(): void {
-    const audio: HTMLAudioElement | null = audioRef.current;
-    if (!audio) return;
-    if (audio.paused) {
-      if (currentlyPlayingAudio && currentlyPlayingAudio !== audio) {
-        currentlyPlayingAudio.pause();
-      }
-      audio.play().catch((): void => undefined);
-      currentlyPlayingAudio = audio;
-      setIsPlaying(true);
-      setAutoplayFailed(false);
-    } else {
-      audio.pause();
-      setIsPlaying(false);
-    }
-  }
 
   return (
     <div className="conversation-turn">
@@ -131,7 +102,7 @@ function VerdictCard({
             <button
               type="button"
               className={`replay-control ${autoplayFailed && !isPlaying ? "prompt" : ""}`}
-              onClick={togglePlayback}
+              onClick={onToggle}
               aria-label={
                 isPlaying
                   ? "Pause reply audio"
@@ -167,16 +138,6 @@ function VerdictCard({
         ) : null}
         {topCitation ? (
           <p className="verdict-citation">{topCitation.citation_string}</p>
-        ) : null}
-        {turn.audioUrl ? (
-          <audio
-            ref={audioRef}
-            className="audio-sr-only"
-            src={turn.audioUrl}
-            onEnded={(): void => setIsPlaying(false)}
-          >
-            <track kind="captions" default label="Reply transcript" />
-          </audio>
         ) : null}
         {result.citations.length > 1 ? (
           <details className="verdict-more-citations">
@@ -219,7 +180,47 @@ export function ConversationScreen({
   const uploadInputRef = useRef<HTMLInputElement>(null);
   const latestTurnRef = useRef<HTMLDivElement>(null);
   const stepsRef = useRef<HTMLDivElement>(null);
-  const autoplayedIdsRef = useRef<Set<string>>(new Set());
+  const attemptedAutoplayIdsRef = useRef<Set<string>>(new Set());
+  const [playingTurnId, setPlayingTurnId] = useState<string | null>(null);
+  const [autoplayFailedId, setAutoplayFailedId] = useState<string | null>(null);
+
+  useEffect((): (() => void) => {
+    const audio: HTMLAudioElement = getSharedAudioElement();
+    const handleEnded = (): void => setPlayingTurnId(null);
+    const handlePause = (): void => setPlayingTurnId(null);
+    audio.addEventListener("ended", handleEnded);
+    audio.addEventListener("pause", handlePause);
+    return (): void => {
+      audio.removeEventListener("ended", handleEnded);
+      audio.removeEventListener("pause", handlePause);
+    };
+  }, []);
+
+  useEffect((): void => {
+    const latest: ConversationTurn | undefined = turns[turns.length - 1];
+    if (!latest?.audioUrl) return;
+    if (attemptedAutoplayIdsRef.current.has(latest.id)) return;
+    attemptedAutoplayIdsRef.current.add(latest.id);
+    playTurnAudio(latest.id, latest.audioUrl)
+      .then((): void => setPlayingTurnId(latest.id))
+      .catch((): void => setAutoplayFailedId(latest.id));
+  }, [turns]);
+
+  function toggleTurnAudio(turn: ConversationTurn): void {
+    if (!turn.audioUrl) return;
+    if (playingTurnId === turn.id) {
+      pauseTurnAudio();
+      return;
+    }
+    playTurnAudio(turn.id, turn.audioUrl)
+      .then((): void => {
+        setPlayingTurnId(turn.id);
+        setAutoplayFailedId((current: string | null): string | null =>
+          current === turn.id ? null : current,
+        );
+      })
+      .catch((): void => undefined);
+  }
 
   useEffect((): void => {
     if (!isRecording) {
@@ -302,15 +303,17 @@ export function ConversationScreen({
               {turns.map(
                 (turn: ConversationTurn, index: number): React.JSX.Element => {
                   const isLatest: boolean = index === turns.length - 1;
-                  const shouldAutoPlay: boolean =
-                    isLatest && !autoplayedIdsRef.current.has(turn.id);
-                  if (shouldAutoPlay) autoplayedIdsRef.current.add(turn.id);
                   return (
                     <div
                       key={turn.id}
                       ref={isLatest ? latestTurnRef : undefined}
                     >
-                      <VerdictCard turn={turn} autoPlay={shouldAutoPlay} />
+                      <VerdictCard
+                        turn={turn}
+                        isPlaying={playingTurnId === turn.id}
+                        autoplayFailed={autoplayFailedId === turn.id}
+                        onToggle={(): void => toggleTurnAudio(turn)}
+                      />
                     </div>
                   );
                 },

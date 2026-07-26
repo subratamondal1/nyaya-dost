@@ -1,4 +1,6 @@
+let sharedAudio: HTMLAudioElement | null = null;
 let unlocked: boolean = false;
+let currentTurnId: string | null = null;
 
 function buildSilentWavUrl(): string {
   const buffer: ArrayBuffer = new ArrayBuffer(44 + 2);
@@ -27,21 +29,53 @@ function buildSilentWavUrl(): string {
   return URL.createObjectURL(blob);
 }
 
-export function unlockAudioPlayback(): void {
+function getSharedAudio(): HTMLAudioElement {
+  if (!sharedAudio) {
+    sharedAudio = new Audio();
+    sharedAudio.preload = "auto";
+  }
+  return sharedAudio;
+}
+
+export function getSharedAudioElement(): HTMLAudioElement {
+  return getSharedAudio();
+}
+
+export function getCurrentTurnId(): string | null {
+  return currentTurnId;
+}
+
+export function unlockTurnAudio(): void {
   if (unlocked) return;
   unlocked = true;
+  const audio: HTMLAudioElement = getSharedAudio();
   const url: string = buildSilentWavUrl();
-  const audio: HTMLAudioElement = new Audio(url);
   audio.muted = true;
-  audio.volume = 0;
+  audio.src = url;
   audio
     .play()
     .then((): void => {
       audio.pause();
+      audio.muted = false;
       URL.revokeObjectURL(url);
     })
     .catch((): void => {
       unlocked = false;
+      audio.muted = false;
       URL.revokeObjectURL(url);
     });
+}
+
+export function playTurnAudio(turnId: string, url: string): Promise<void> {
+  const audio: HTMLAudioElement = getSharedAudio();
+  audio.muted = false;
+  if (currentTurnId !== turnId || audio.src !== url) {
+    audio.src = url;
+    currentTurnId = turnId;
+  }
+  return audio.play();
+}
+
+export function pauseTurnAudio(): void {
+  sharedAudio?.pause();
 }
