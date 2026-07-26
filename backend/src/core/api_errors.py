@@ -17,6 +17,12 @@ class AllTiersFailedError(PipelineError):
     pass
 
 
+def user_message_for_error(exc: PipelineError) -> str:
+    if exc.stage == "transcribe_verbatim" and "maximum limit of 30 seconds" in exc.message:
+        return "रिकॉर्डिंग 30 सेकंड या उससे कम रखें। कृपया छोटा सवाल फिर से बोलें। / Keep the recording to 30 seconds or less, then try again."
+    return "कुछ गड़बड़ हो गई, दोबारा कोशिश करें। / Something went wrong, please try again."
+
+
 async def pipeline_error_handler(request: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, PipelineError)
     logger.error(
@@ -28,7 +34,7 @@ async def pipeline_error_handler(request: Request, exc: Exception) -> JSONRespon
             "error": {
                 "stage": exc.stage,
                 "message_en": exc.message,
-                "message_user": "कुछ गड़बड़ हो गई, दोबारा कोशिश करें। / Something went wrong, please try again.",
+                "message_user": user_message_for_error(exc),
             }
         },
     )

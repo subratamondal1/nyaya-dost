@@ -15,8 +15,9 @@ from src.modules.legal_notice.implementations.retrieval_adapter import Retrieval
 MAYURA_CHAR_LIMIT: int = 950
 SIMPLE_RESPONSE_INTENTS: frozenset[str] = frozenset({"greeting", "capability"})
 NO_SPEECH_RESPONSE_HI: str = (
-    "नमस्ते। मैं लीगल फ्रेंड हूँ। मैं ऋण नोटिस, वसूली एजेंट की धमकियों और "
-    "आपके अगले कदमों को आसान भाषा में समझने में मदद करता हूँ। कृपया अपना सवाल फिर से बोलें।"
+    "नमस्ते। मैं लीगल फ्रेंड हूँ। मैं आपकी कैसे मदद कर सकती हूँ? मैं ऋण नोटिस, "
+    "वसूली एजेंट की धमकियों, आपके अगले कदमों और प्रासंगिक कानूनी अंशों को आसान "
+    "भाषा में समझने में मदद करती हूँ। कृपया अपना सवाल बोलें।"
 )
 
 

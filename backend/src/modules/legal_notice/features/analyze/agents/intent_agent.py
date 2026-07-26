@@ -1,3 +1,6 @@
+import orjson
+from pydantic import ValidationError
+
 from src.core.sarvam import client as sarvam
 from src.modules.legal_notice.features.analyze.agents.parsing import parse_json_response
 from src.modules.legal_notice.features.analyze.state import IntentDecision
@@ -52,4 +55,13 @@ def classify_intent(english_query: str, recent_history: str) -> IntentDecision:
         model="sarvam-30b",
         max_tokens=512,
     )
-    return parse_json_response(raw, IntentDecision)
+    try:
+        return parse_json_response(raw, IntentDecision)
+    except (orjson.JSONDecodeError, ValidationError):
+        return IntentDecision(
+            intent="clarification",
+            needs_retrieval=False,
+            needs_clarification=True,
+            urgency="normal",
+            reason="intent_output_unavailable",
+        )
