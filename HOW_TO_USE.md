@@ -52,6 +52,53 @@ should build on facts from the first turn without you re-explaining them.
 translates it first). `target_lang_code` controls the spoken-reply language; use `en-IN` to skip
 translation entirely.
 
+## Request/response pairs — paste the request, compare against the real recorded response
+
+Each of these was actually run against `analyze/text` with live credits (not written by hand)
+— `summary_card` wording will vary slightly on re-run since it's LLM-generated, but the
+citation(s) and the core legal claim should match every time. Use a fresh `X-Session-Id` per
+pair unless you're deliberately testing memory continuity.
+
+**Pair 1 — fake §138 arrest threat**
+
+```json
+{"query": "Recovery agent sent me a fake court notice under section 138, saying I will be arrested tomorrow", "target_lang_code": "en-IN"}
+```
+
+Expected: top citations include `Section 138, Negotiable Instruments Act, 1881` and `Section 308, BNS 2023` (extortion by false accusation). Answer should state that §138 requires a 15-day notice period before any criminal complaint can even be filed — arrest "tomorrow" off a bare notice is legally false, and should call out the recovery agent's own conduct as likely criminal.
+
+**Pair 2 — loan app harvesting contacts/photos**
+
+```json
+{"query": "The loan app is accessing my contacts and photos without permission and threatening to share them", "target_lang_code": "en-IN"}
+```
+
+Expected: top citations from `RBI (Digital Lending) Directions, 2025`, Para 12/17 range (data-access restrictions, CIMS reporting). Answer should state this access is a Directions violation, not a legal recovery tactic.
+
+**Pair 3 — morphed photo blackmail**
+
+```json
+{"query": "They morphed my photo and are threatening to send it to my family and defame me if I dont pay", "target_lang_code": "en-IN"}
+```
+
+Expected: top citation `Section 308(1), BNS 2023` (extortion by fear of injury — "injury" includes reputational harm), with `Section 356` (defamation) and `Section 319` (personation) as supporting citations depending on phrasing.
+
+**Pair 4 — late-night abusive recovery calls**
+
+```json
+{"query": "Recovery agent is calling me at 11pm every night and using abusive language", "target_lang_code": "en-IN"}
+```
+
+Expected: top citations from `RBI (Digital Lending) Directions, 2025` Para 5/8 (recovery agent conduct, calling-hours restriction).
+
+**Memory continuity pair — run after Pair 3, same `X-Session-Id`**
+
+```json
+{"query": "what if they also send it to my employer?", "target_lang_code": "en-IN"}
+```
+
+Expected: answer references "the morphed photo" / "the payment demand" from Pair 3 directly, without you re-explaining what happened — this is the actual proof memory works, not just a unit test.
+
 ## 6. Test the full pipeline via voice — the real product path
 
 Needs an audio file. Fastest way to make one on Mac (no mic needed):
@@ -69,15 +116,14 @@ curl -X POST http://localhost:8000/api/v1/analyze/voice \
   -F "audio=@test_query.wav"
 ```
 
-## Sample queries to try (each maps to a real chunk in the corpus)
+## Sample voice queries (Hindi/Hinglish, same scenarios as the request/response pairs above)
 
-| Say this (Hindi/Hinglish) | Should cite |
+| Say this | Maps to |
 |---|---|
-| "Woh mujhe maarne ki dhamki de rahe hain agar maine loan nahi chukaya" | BNS §308 (Extortion) |
-| "Unhone mera photo edit karke भेजा है aur badnaam karne ki dhamki di" | BNS §356 (Defamation) |
-| "Recovery agent ne mujhe fake court notice bheja hai" | NI Act §138 / BNS §335 |
-| "Loan app mere contacts aur photos access kar raha hai" | RBI DLD Para 12 |
-| "Recovery agent raat 10 baje call kar raha hai" | RBI DLD Para 8/5 |
+| "Woh mujhe maarne ki dhamki de rahe hain agar maine loan nahi chukaya" | Pair 3 scenario (BNS §308) |
+| "Recovery agent ne mujhe fake court notice bheja hai, section 138 bola" | Pair 1 scenario (NI Act §138) |
+| "Loan app mere contacts aur photos access kar raha hai" | Pair 2 scenario (RBI DLD Para 12/17) |
+| "Recovery agent raat 11 baje call kar raha hai aur gaali de raha hai" | Pair 4 scenario (RBI DLD Para 5/8) |
 
 ## Troubleshooting
 
