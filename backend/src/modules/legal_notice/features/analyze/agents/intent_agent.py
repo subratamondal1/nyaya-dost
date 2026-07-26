@@ -20,6 +20,10 @@ CAPABILITY_PHRASES: tuple[str, ...] = (
     "how can you help",
     "what do you do",
     "how does this work",
+    "tell me about this",
+    "tell me about legalfriend",
+    "what is legalfriend",
+    "about this app",
 )
 
 

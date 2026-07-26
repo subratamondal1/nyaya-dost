@@ -1,4 +1,5 @@
 import base64
+from functools import lru_cache
 from typing import cast
 
 from src.core.memory import Memory
@@ -12,6 +13,7 @@ from src.modules.legal_notice.features.analyze.schemas import (
 from src.modules.legal_notice.implementations.retrieval_adapter import RetrievalAdapter
 
 MAYURA_CHAR_LIMIT: int = 950
+SIMPLE_RESPONSE_INTENTS: frozenset[str] = frozenset({"greeting", "capability"})
 
 
 def translate_for_speech(text: str, target_lang_code: str) -> str:
@@ -32,6 +34,19 @@ def translate_for_speech(text: str, target_lang_code: str) -> str:
     return " ".join(translated_chunks)
 
 
+@lru_cache(maxsize=32)
+def cached_simple_reply(answer: str, target_lang_code: str) -> tuple[str, str]:
+    translated_reply: str = (
+        answer
+        if target_lang_code == "en-IN"
+        else translate_for_speech(answer, target_lang_code)
+    )
+    audio_payload_b64: str = base64.b64encode(
+        sarvam.speak(translated_reply, target_lang_code)
+    ).decode()
+    return translated_reply, audio_payload_b64
+
+
 def finalize_response(
     verbatim_text: str,
     english_query: str,
@@ -41,14 +56,22 @@ def finalize_response(
     target_lang_code: str,
 ) -> AnalyzeResponse:
     outcome = run_agent_graph(english_query, session_id, memory, retrieval)
-    translated_reply: str = (
-        outcome.answer
-        if target_lang_code == "en-IN"
-        else translate_for_speech(outcome.answer, target_lang_code)
-    )
-    audio_bytes: bytes = sarvam.speak(translated_reply, target_lang_code)
+    if outcome.terminal_reason in SIMPLE_RESPONSE_INTENTS:
+        translated_reply, audio_payload_b64 = cached_simple_reply(
+            outcome.answer,
+            target_lang_code,
+        )
+    else:
+        translated_reply = (
+            outcome.answer
+            if target_lang_code == "en-IN"
+            else translate_for_speech(outcome.answer, target_lang_code)
+        )
+        audio_payload_b64 = base64.b64encode(
+            sarvam.speak(translated_reply, target_lang_code)
+        ).decode()
     return AnalyzeResponse(
-        summary_card=outcome.answer,
+        summary_card=translated_reply,
         citations=[
             Citation(
                 citation_string=str(citation["citation_string"]),
@@ -61,7 +84,7 @@ def finalize_response(
             language=target_lang_code,
             transcript=translated_reply,
             verbatim_transcript=verbatim_text,
-            audio_payload_b64=base64.b64encode(audio_bytes).decode(),
+            audio_payload_b64=audio_payload_b64,
         ),
     )
 

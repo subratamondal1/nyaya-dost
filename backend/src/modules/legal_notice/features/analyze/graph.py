@@ -38,8 +38,8 @@ def _history(memory: Memory, session_id: str) -> str:
 
 def _direct_response(intent: str) -> str:
     responses: dict[str, str] = {
-        "greeting": "Hello. I can help you understand a loan notice or threat in your language.",
-        "capability": "I can explain loan-notice threats, retrieve relevant legal excerpts, and give citation-grounded legal information. I cannot replace a lawyer or emergency services.",
+        "greeting": "Hello. I can help with loan notices, lender threats, next steps, and the legal excerpts behind an answer. What would you like to understand?",
+        "capability": "I can explain loan notices and lender threats, identify next steps, and show relevant legal excerpts. I provide legal information, not a replacement for a lawyer or emergency services.",
         "urgent_safety": "If you are in immediate danger, move to a safe place and contact local emergency services or a trusted person now. I can help you document the legal issue after you are safe.",
         "clarification": "Please share the lender's threat, the amount claimed, and whether you received a written notice so I can assess the issue safely.",
         "unsupported": "I can help with Indian loan-notice and lender-threat questions. Please ask about the notice or threat you received.",
