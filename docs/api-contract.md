@@ -23,7 +23,9 @@ English `en` and `en-IN` detections normalize to `en-IN`, so an English voice qu
 
 Greeting and product-capability replies are localized and cached by reply text and target language, including their TTS audio. Repeated simple requests therefore skip translation and speech generation.
 
-An empty voice transcription bypasses translation, retrieval, and agents. It returns a cached Hindi LegalFriend introduction asking the user to speak again.
+An empty or whitespace-only voice transcription bypasses translation, retrieval, and agents. It returns a cached Hindi LegalFriend introduction that asks how it can help and lists its loan-notice, lender-threat, next-step, and legal-excerpt services.
+
+Sarvam verbatim transcription accepts clips up to 30 seconds. Longer clips return a user-facing request to record a shorter question.
 
 ## Request — `POST /api/v1/analyze/text`, application/json
 
@@ -117,3 +119,4 @@ For LAN-phone demo testing, backend sets `CORS_EXTRA_ORIGINS` in `backend/.env` 
 | 2026-07-26 | Kannada chat and simple-response cache | Passed | A mocked `kn-IN` capability request produced Kannada in both `summary_card` and `advice.transcript`. Two requests made one translation and one TTS call. |
 | 2026-07-26 | Empty voice fallback | Passed | An empty transcription returned the Hindi app introduction with one TTS call and no translation or agent execution. |
 | 2026-07-26 | English voice greeting | Passed | An `en` greeting returned English in both `summary_card` and `advice.transcript`, with no translation call. |
+| 2026-07-26 | Empty input safeguards | Passed | A whitespace transcription returned the Hindi service introduction without translation or agents. An empty intent-model response routed to clarification without retrieval or a server error. |
