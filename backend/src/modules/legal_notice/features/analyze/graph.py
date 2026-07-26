@@ -1,3 +1,4 @@
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import Literal, cast
 
@@ -13,7 +14,13 @@ from src.modules.legal_notice.features.analyze.agents import (
     extract_case_facts,
     judge_draft,
 )
-from src.modules.legal_notice.features.analyze.state import AgentState, CaseFacts
+from src.modules.legal_notice.features.analyze.state import (
+    AgentState,
+    CaseFacts,
+    CritiqueDecision,
+    IntentDecision,
+    JudgeDecision,
+)
 from src.modules.legal_notice.implementations.retrieval_adapter import RetrievalAdapter
 
 logger = get_logger(__name__)
@@ -22,6 +29,32 @@ MAX_AGENT_STEPS: int = 8
 MAX_DRAFTS: int = 2
 MAX_CRITIC_REVISIONS: int = 1
 MAX_JUDGE_REVISIONS: int = 1
+AgentNodeId = Literal[
+    "intent",
+    "direct",
+    "facts",
+    "retrieval",
+    "advocate",
+    "critic",
+    "critic_revision",
+    "judge",
+    "judge_revision",
+    "safe",
+]
+AGENT_NODE_IDS: frozenset[str] = frozenset(
+    {
+        "intent",
+        "direct",
+        "facts",
+        "retrieval",
+        "advocate",
+        "critic",
+        "critic_revision",
+        "judge",
+        "judge_revision",
+        "safe",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -29,6 +62,16 @@ class AgentGraphOutcome:
     answer: str
     citations: list[dict[str, object]]
     terminal_reason: str
+
+
+@dataclass(frozen=True)
+class AgentNodeEvent:
+    event: Literal["agent_start", "agent_done"]
+    node: AgentNodeId
+    detail: str | None = None
+
+
+AgentGraphStreamItem = AgentNodeEvent | AgentGraphOutcome
 
 
 def _history(memory: Memory, session_id: str) -> str:
@@ -246,16 +289,8 @@ def build_agent_graph(memory: Memory, retrieval: RetrievalAdapter):
     return graph.compile()
 
 
-def run_agent_graph(
-    english_query: str,
-    session_id: str,
-    memory: Memory,
-    retrieval: RetrievalAdapter,
-) -> AgentGraphOutcome:
-    memory.ensure_session(session_id)
-    memory.add_turn(session_id, "user", english_query)
-    graph = build_agent_graph(memory, retrieval)
-    initial_state: AgentState = {
+def _initial_state(english_query: str, session_id: str) -> AgentState:
+    return {
         "english_query": english_query,
         "session_id": session_id,
         "agent_steps": 0,
@@ -263,12 +298,57 @@ def run_agent_graph(
         "critic_revision_count": 0,
         "judge_revision_count": 0,
     }
-    output = cast(AgentState, graph.invoke(initial_state))
-    answer: str = output["final_answer"]
+
+
+def _node_detail(node: AgentNodeId, delta: dict[str, object]) -> str | None:
+    if node == "intent":
+        decision = delta.get("intent")
+        if isinstance(decision, IntentDecision):
+            return f"Classified as {decision.intent}"
+    if node == "direct":
+        return "Prepared direct response"
+    if node == "facts":
+        return "Extracted case facts"
+    if node == "retrieval":
+        citations = delta.get("citations")
+        if isinstance(citations, list):
+            return f"Retrieved {len(citations)} citations"
+    if node == "advocate":
+        draft_count = delta.get("draft_count")
+        if isinstance(draft_count, int):
+            return f"Prepared draft {draft_count}"
+    if node == "critic":
+        critique = delta.get("critique")
+        if isinstance(critique, CritiqueDecision):
+            return "Evidence sufficient" if critique.sufficient else "Revision required"
+    if node == "critic_revision":
+        revision_count = delta.get("critic_revision_count")
+        if isinstance(revision_count, int):
+            return f"Prepared critic revision {revision_count}"
+    if node == "judge":
+        judge = delta.get("judge")
+        if isinstance(judge, JudgeDecision):
+            return f"Verdict: {judge.verdict}"
+    if node == "judge_revision":
+        revision_count = delta.get("judge_revision_count")
+        if isinstance(revision_count, int):
+            return f"Prepared judge revision {revision_count}"
+    if node == "safe":
+        return "Prepared safe response"
+    return None
+
+
+def _outcome_from_state(
+    output: AgentState,
+    session_id: str,
+    memory: Memory,
+) -> AgentGraphOutcome:
+    answer: str = output.get("final_answer", "")
     citation_ids: set[str] = set(output.get("final_citation_ids", []))
-    if output.get("judge") and output["judge"].verdict == "accept":
-        answer = output["judge"].final_answer or answer
-        citation_ids = set(output["judge"].citation_ids)
+    judge = output.get("judge")
+    if judge and judge.verdict == "accept":
+        answer = judge.final_answer or answer
+        citation_ids = set(judge.citation_ids)
     citations: list[dict[str, object]] = [
         citation
         for citation in output.get("citations", [])
@@ -280,3 +360,55 @@ def run_agent_graph(
         citations=citations,
         terminal_reason=output.get("terminal_reason", "accepted"),
     )
+
+
+def run_agent_graph(
+    english_query: str,
+    session_id: str,
+    memory: Memory,
+    retrieval: RetrievalAdapter,
+) -> AgentGraphOutcome:
+    memory.ensure_session(session_id)
+    memory.add_turn(session_id, "user", english_query)
+    graph = build_agent_graph(memory, retrieval)
+    initial_state = _initial_state(english_query, session_id)
+    output = cast(AgentState, graph.invoke(initial_state))
+    return _outcome_from_state(output, session_id, memory)
+
+
+async def stream_agent_graph(
+    english_query: str,
+    session_id: str,
+    memory: Memory,
+    retrieval: RetrievalAdapter,
+) -> AsyncIterator[AgentGraphStreamItem]:
+    memory.ensure_session(session_id)
+    memory.add_turn(session_id, "user", english_query)
+    graph = build_agent_graph(memory, retrieval)
+    output = _initial_state(english_query, session_id)
+    async for stream_event in graph.astream(
+        output,
+        stream_mode="tasks",
+        version="v2",
+    ):
+        event_data = cast(dict[str, object], stream_event)
+        task_data = cast(dict[str, object], event_data.get("data", {}))
+        node_name = str(task_data.get("name", ""))
+        if node_name not in AGENT_NODE_IDS:
+            continue
+        node = cast(AgentNodeId, node_name)
+        if "input" in task_data:
+            yield AgentNodeEvent(event="agent_start", node=node)
+            continue
+        if task_data.get("error") is not None:
+            raise RuntimeError(str(task_data["error"]))
+        result = task_data.get("result")
+        if isinstance(result, dict):
+            delta = cast(dict[str, object], result)
+            output.update(cast(AgentState, delta))
+            yield AgentNodeEvent(
+                event="agent_done",
+                node=node,
+                detail=_node_detail(node, delta),
+            )
+    yield _outcome_from_state(output, session_id, memory)
