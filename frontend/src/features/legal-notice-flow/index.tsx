@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { AppLanguageCode } from "@/shared/lib/languages";
 import { useUiLanguage } from "@/shared/lib/useUiLanguage";
 import { BackIcon, PlusIcon } from "@/shared/ui/icons";
@@ -9,7 +9,7 @@ import { ThemeToggle } from "@/shared/ui/ThemeToggle";
 import { ArriveScreen } from "./components/ArriveScreen";
 import { ConversationScreen } from "./components/ConversationScreen";
 import { useAnalyzePipeline } from "./hooks/useAnalyzePipeline";
-import { useRecorder } from "./hooks/useRecorder";
+import { MAX_RECORDING_SECONDS, useRecorder } from "./hooks/useRecorder";
 import type { FlowStage } from "./types";
 
 const sessionStorageKey: string = "legalfriend-session-id";
@@ -32,7 +32,7 @@ export function LegalNoticeFlow(): React.JSX.Element {
 
   useEffect((): void => setSessionId(getSessionId()), []);
 
-  const handleRecord = async (): Promise<void> => {
+  const handleRecord = useCallback(async (): Promise<void> => {
     if (recorder.state !== "recording") {
       pipeline.clearError();
       await recorder.start();
@@ -40,7 +40,23 @@ export function LegalNoticeFlow(): React.JSX.Element {
     }
     const audio: Blob = await recorder.stop();
     if (sessionId) await pipeline.submit(audio, sessionId);
-  };
+  }, [
+    recorder.state,
+    recorder.start,
+    recorder.stop,
+    pipeline.clearError,
+    pipeline.submit,
+    sessionId,
+  ]);
+
+  useEffect((): void => {
+    if (
+      recorder.state === "recording" &&
+      recorder.elapsedSeconds >= MAX_RECORDING_SECONDS
+    ) {
+      void handleRecord();
+    }
+  }, [recorder.state, recorder.elapsedSeconds, handleRecord]);
 
   const startVoice = async (): Promise<void> => {
     pipeline.clearError();
@@ -55,7 +71,13 @@ export function LegalNoticeFlow(): React.JSX.Element {
     await recorder.start();
   };
 
+  const goBack = (): void => {
+    if (recorder.state === "recording") recorder.cancel();
+    setStage("arrive");
+  };
+
   const restart = (): void => {
+    if (recorder.state === "recording") recorder.cancel();
     const nextSessionId: string = crypto.randomUUID();
     localStorage.setItem(sessionStorageKey, nextSessionId);
     setSessionId(nextSessionId);
@@ -70,7 +92,7 @@ export function LegalNoticeFlow(): React.JSX.Element {
         <button
           type="button"
           className="chrome-back"
-          onClick={(): void => setStage("arrive")}
+          onClick={goBack}
           aria-label="Back to start"
         >
           <BackIcon className="icon-sm" />
@@ -111,6 +133,8 @@ export function LegalNoticeFlow(): React.JSX.Element {
           isThinking={pipeline.isLoading}
           thinkingStatus={pipeline.status}
           error={recorder.error ?? pipeline.error}
+          elapsedSeconds={recorder.elapsedSeconds}
+          maxRecordingSeconds={MAX_RECORDING_SECONDS}
           onRecord={(): void => void handleRecord()}
           onCameraCapture={(image: Blob): void => setDocumentImage(image)}
           onFileUpload={(image: Blob): void => setDocumentImage(image)}

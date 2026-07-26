@@ -32,10 +32,14 @@ type ConversationScreenProps = {
   readonly isThinking: boolean;
   readonly thinkingStatus: string;
   readonly error: string | null;
+  readonly elapsedSeconds: number;
+  readonly maxRecordingSeconds: number;
   readonly onRecord: () => void;
   readonly onCameraCapture: (image: Blob) => void;
   readonly onFileUpload: (image: Blob) => void;
 };
+
+let currentlyPlayingAudio: HTMLAudioElement | null = null;
 
 function splitHeadline(text: string): { headline: string; body: string } {
   const match = text.match(/^(.*?[.!?।])(\s|$)/);
@@ -76,23 +80,38 @@ function VerdictCard({
 }): React.JSX.Element {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [autoplayFailed, setAutoplayFailed] = useState<boolean>(false);
   const result: AnalyzeResponse = turn.result;
   const { headline, body } = splitHeadline(result.advice.transcript);
   const topCitation: CitationType | undefined = result.citations[0];
 
   useEffect((): void => {
-    if (autoPlay) {
-      audioRef.current?.play().catch((): void => undefined);
-      setIsPlaying(true);
+    if (!autoPlay) return;
+    const audio: HTMLAudioElement | null = audioRef.current;
+    if (!audio) return;
+    if (currentlyPlayingAudio && currentlyPlayingAudio !== audio) {
+      currentlyPlayingAudio.pause();
     }
+    audio
+      .play()
+      .then((): void => {
+        currentlyPlayingAudio = audio;
+        setIsPlaying(true);
+      })
+      .catch((): void => setAutoplayFailed(true));
   }, [autoPlay]);
 
   function togglePlayback(): void {
     const audio: HTMLAudioElement | null = audioRef.current;
     if (!audio) return;
     if (audio.paused) {
+      if (currentlyPlayingAudio && currentlyPlayingAudio !== audio) {
+        currentlyPlayingAudio.pause();
+      }
       audio.play().catch((): void => undefined);
+      currentlyPlayingAudio = audio;
       setIsPlaying(true);
+      setAutoplayFailed(false);
     } else {
       audio.pause();
       setIsPlaying(false);
@@ -112,10 +131,14 @@ function VerdictCard({
           {turn.audioUrl ? (
             <button
               type="button"
-              className="replay-control"
+              className={`replay-control ${autoplayFailed && !isPlaying ? "prompt" : ""}`}
               onClick={togglePlayback}
               aria-label={
-                isPlaying ? "Pause reply audio" : "Replay reply audio"
+                isPlaying
+                  ? "Pause reply audio"
+                  : autoplayFailed
+                    ? "Tap to hear the reply"
+                    : "Replay reply audio"
               }
             >
               <SpeakerIcon className="icon-sm" />
@@ -186,6 +209,8 @@ export function ConversationScreen({
   isThinking,
   thinkingStatus,
   error,
+  elapsedSeconds,
+  maxRecordingSeconds,
   onRecord,
   onCameraCapture,
   onFileUpload,
@@ -233,12 +258,21 @@ export function ConversationScreen({
     if (file) onFileUpload(file);
   }
 
+  const controlsDisabled: boolean = isRecording || isThinking;
+  const secondsRemaining: number = maxRecordingSeconds - elapsedSeconds;
+
   return (
     <section className="listen-screen">
       {isRecording ? (
         <div className="listen-center">
           <Orb size={220} speed={1} />
           <p className="listen-status">{strings.listening}</p>
+          <p
+            className={`recording-timer ${secondsRemaining <= 5 ? "warning" : ""}`}
+          >
+            0:{elapsedSeconds.toString().padStart(2, "0")} / 0:
+            {maxRecordingSeconds.toString().padStart(2, "0")}
+          </p>
         </div>
       ) : (
         <div className="conversation-transcript">
@@ -286,6 +320,7 @@ export function ConversationScreen({
           type="button"
           className="camera-control"
           onClick={handleCameraClick}
+          disabled={controlsDisabled}
           aria-label="Photograph the notice"
         >
           <CameraIcon className="icon-sm" />
@@ -294,6 +329,7 @@ export function ConversationScreen({
           type="button"
           className={`listen-record-control ${isRecording ? "recording" : ""}`}
           onClick={onRecord}
+          disabled={isThinking}
           aria-label={
             isRecording ? "Stop recording and send" : "Start recording"
           }
@@ -309,6 +345,7 @@ export function ConversationScreen({
           type="button"
           className="upload-control"
           onClick={(): void => uploadInputRef.current?.click()}
+          disabled={controlsDisabled}
           aria-label="Upload a photo"
         >
           <UploadIcon className="icon-sm" />

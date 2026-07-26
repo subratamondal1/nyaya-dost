@@ -14,17 +14,29 @@ export function Citation({
 
   const url: string | null = resolveSourceUrl(source.citation_string);
 
+  if (!url) {
+    return (
+      <span
+        className="citation-marker citation-marker-inert"
+        title={source.citation_string}
+      >
+        [{index}]
+        <span className="visually-hidden">
+          {" "}
+          — {source.citation_string} — source link unavailable
+        </span>
+      </span>
+    );
+  }
+
   return (
     <a
-      href={url ?? undefined}
-      target={url ? "_blank" : undefined}
-      rel={url ? "noreferrer" : undefined}
+      href={url}
+      target="_blank"
+      rel="noreferrer"
       className="citation-marker"
       title={source.citation_string}
       aria-label={`Citation ${index} — ${source.citation_string}`}
-      onClick={(event: React.MouseEvent): void => {
-        if (!url) event.preventDefault();
-      }}
     >
       [{index}]
     </a>

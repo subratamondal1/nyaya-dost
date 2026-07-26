@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { ConversationTurn } from "@/features/legal-notice-flow/types";
 import { ApiError, analyzeAudio, toAudioUrl } from "@/shared/lib/api-client";
@@ -33,6 +33,7 @@ const initialState: PipelineState = {
 
 export function useAnalyzePipeline(): AnalyzePipeline {
   const [state, setState] = useState<PipelineState>(initialState);
+  const abortRef = useRef<AbortController | null>(null);
 
   useEffect((): (() => void) | undefined => {
     if (!state.isLoading) return undefined;
@@ -49,8 +50,16 @@ export function useAnalyzePipeline(): AnalyzePipeline {
     return (): void => clearInterval(intervalId);
   }, [state.isLoading]);
 
+  useEffect((): (() => void) => {
+    return (): void => abortRef.current?.abort();
+  }, []);
+
   const submit = useCallback(
     async (audio: Blob, sessionId: string): Promise<void> => {
+      abortRef.current?.abort();
+      const controller: AbortController = new AbortController();
+      abortRef.current = controller;
+
       setState(
         (current: PipelineState): PipelineState => ({
           ...current,
@@ -60,7 +69,7 @@ export function useAnalyzePipeline(): AnalyzePipeline {
         }),
       );
       try {
-        const result = await analyzeAudio(audio, sessionId);
+        const result = await analyzeAudio(audio, sessionId, controller.signal);
         const turn: ConversationTurn = {
           id: crypto.randomUUID(),
           result,
@@ -75,6 +84,8 @@ export function useAnalyzePipeline(): AnalyzePipeline {
           }),
         );
       } catch (error: unknown) {
+        if (error instanceof DOMException && error.name === "AbortError")
+          return;
         const message: string =
           error instanceof ApiError
             ? error.userMessage
@@ -93,6 +104,7 @@ export function useAnalyzePipeline(): AnalyzePipeline {
   );
 
   const reset = useCallback((): void => {
+    abortRef.current?.abort();
     for (const turn of state.turns) {
       if (turn.audioUrl) URL.revokeObjectURL(turn.audioUrl);
     }

@@ -14,6 +14,7 @@ export class ApiError extends Error {
 export async function analyzeAudio(
   audio: Blob,
   sessionId: string,
+  signal?: AbortSignal,
 ): Promise<AnalyzeResponse> {
   const formData: FormData = new FormData();
   formData.append("audio", audio, "question.webm");
@@ -24,6 +25,7 @@ export async function analyzeAudio(
       method: "POST",
       headers: { "X-Session-Id": sessionId },
       body: formData,
+      signal,
     },
   );
 
