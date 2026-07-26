@@ -308,7 +308,6 @@ export function ConversationScreen({
               )}
               {isThinking ? (
                 <div ref={stepsRef}>
-                  <p className="think-status">{strings.thinking}</p>
                   <AgentSteps active={isThinking} />
                   <p className="think-substatus">{thinkingStatus}</p>
                 </div>
