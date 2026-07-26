@@ -101,9 +101,11 @@ function VerdictCard({
 
   return (
     <div className="conversation-turn">
-      <p className="transcript user-turn">
-        {result.advice.verbatim_transcript}
-      </p>
+      {result.advice.verbatim_transcript.trim() ? (
+        <p className="transcript user-turn">
+          {result.advice.verbatim_transcript}
+        </p>
+      ) : null}
       <article className="verdict-card">
         <div className="verdict-headline-row">
           <h2 className="verdict-headline">{headline}</h2>
