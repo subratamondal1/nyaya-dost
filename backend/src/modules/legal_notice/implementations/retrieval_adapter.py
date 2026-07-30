@@ -1,4 +1,5 @@
 import json
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import torch
@@ -92,3 +93,43 @@ class RetrievalAdapter:
             limit=top_k,
         ).points
         return [{"score": r.score, **(r.payload or {})} for r in results]
+
+    def retrieve_many(
+        self,
+        english_queries: list[str],
+        top_k: int | None = None,
+    ) -> list[list[dict[str, object]]]:
+        resolved_top_k: int = top_k or settings.retrieval_top_k
+        dense_queries = self.dense_model.encode_query(english_queries)
+        sparse_queries = list(self.sparse_model.embed(english_queries))
+
+        def query_one(index: int) -> list[dict[str, object]]:
+            results = self.client.query_points(
+                collection_name=settings.collection_name,
+                prefetch=[
+                    models.Prefetch(
+                        query=dense_queries[index].tolist(),
+                        using="dense",
+                        limit=resolved_top_k * 2,
+                    ),
+                    models.Prefetch(
+                        query=models.SparseVector(
+                            indices=sparse_queries[index].indices.tolist(),
+                            values=sparse_queries[index].values.tolist(),
+                        ),
+                        using="sparse",
+                        limit=resolved_top_k * 2,
+                    ),
+                ],
+                query=models.FusionQuery(fusion=models.Fusion.RRF),
+                limit=resolved_top_k,
+            ).points
+            return [
+                {"score": result.score, **(result.payload or {})} for result in results
+            ]
+
+        worker_count: int = min(len(english_queries), 5)
+        if worker_count == 0:
+            return []
+        with ThreadPoolExecutor(max_workers=worker_count) as executor:
+            return list(executor.map(query_one, range(len(english_queries))))
