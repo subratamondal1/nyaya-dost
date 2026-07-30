@@ -4,6 +4,7 @@ import io
 import wave
 from collections.abc import AsyncIterator
 from functools import lru_cache
+from time import perf_counter
 from typing import cast
 
 from src.core.api_errors import PipelineError
@@ -245,6 +246,7 @@ async def analyze_voice(
     retrieval: RetrievalAdapter,
     target_lang_code: str = "hi-IN",
 ) -> AnalyzeResponse:
+    started_at: float = perf_counter()
     verbatim = sarvam.transcribe_verbatim(audio_bytes)
     verbatim_text: str = str(verbatim.get("transcript") or "").strip()
     if not verbatim_text:
@@ -264,7 +266,7 @@ async def analyze_voice(
         verbatim_text=verbatim_text,
         english_query=english_query,
     )
-    return await finalize_response(
+    response: AnalyzeResponse = await finalize_response(
         verbatim_text=verbatim_text,
         english_query=english_query,
         session_id=session_id,
@@ -272,6 +274,12 @@ async def analyze_voice(
         retrieval=retrieval,
         target_lang_code=detected_language_code,
     )
+    logger.info(
+        "pipeline_complete",
+        input_type="voice",
+        duration_ms=round((perf_counter() - started_at) * 1000, 1),
+    )
+    return response
 
 
 async def analyze_text(
@@ -282,6 +290,7 @@ async def analyze_text(
     target_lang_code: str = "hi-IN",
     source_lang_code: str = "en-IN",
 ) -> AnalyzeResponse:
+    started_at: float = perf_counter()
     english_query: str = (
         query
         if source_lang_code == "en-IN"
@@ -294,7 +303,7 @@ async def analyze_text(
         verbatim_text=query,
         english_query=english_query,
     )
-    return await finalize_response(
+    response: AnalyzeResponse = await finalize_response(
         verbatim_text=query,
         english_query=english_query,
         session_id=session_id,
@@ -302,6 +311,12 @@ async def analyze_text(
         retrieval=retrieval,
         target_lang_code=target_lang_code,
     )
+    logger.info(
+        "pipeline_complete",
+        input_type="text",
+        duration_ms=round((perf_counter() - started_at) * 1000, 1),
+    )
+    return response
 
 
 async def analyze_voice_stream(

@@ -27,6 +27,17 @@ class CaseFacts(BaseModel):
     missing_information: list[str] = Field(default_factory=list)
 
 
+class LegalIssue(BaseModel):
+    issue_id: str
+    question: str
+    retrieval_query: str
+
+
+class IssuePlan(BaseModel):
+    issues: list[LegalIssue] = Field(default_factory=list)
+    follow_up_questions: list[str] = Field(default_factory=list)
+
+
 class LegalClaim(BaseModel):
     claim: str
     citation_ids: list[str]
@@ -58,10 +69,8 @@ class AgentState(TypedDict):
     english_query: str
     session_id: str
     agent_steps: int
-    draft_count: int
-    critic_revision_count: int
-    judge_revision_count: int
     intent: NotRequired[IntentDecision]
+    issue_plan: NotRequired[IssuePlan]
     facts: NotRequired[CaseFacts]
     citations: NotRequired[list[dict[str, object]]]
     draft: NotRequired[LegalDraft]

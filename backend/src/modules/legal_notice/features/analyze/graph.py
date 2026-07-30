@@ -1,6 +1,7 @@
 import re
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
+from time import perf_counter
 from typing import Literal, cast
 
 from langgraph.graph import END, START, StateGraph
@@ -10,66 +11,45 @@ from src.core.logger import get_logger
 from src.core.memory import Memory
 from src.modules.legal_notice.features.analyze.agents import (
     classify_intent,
-    critique_draft,
     draft_legal_answer,
-    extract_case_facts,
-    judge_draft,
+    plan_legal_issues,
 )
 from src.modules.legal_notice.features.analyze.state import (
     AgentState,
-    CaseFacts,
-    CritiqueDecision,
     IntentDecision,
-    JudgeDecision,
+    IssuePlan,
+    LegalDraft,
 )
 from src.modules.legal_notice.implementations.retrieval_adapter import RetrievalAdapter
 
 logger = get_logger(__name__)
 
-MAX_AGENT_STEPS: int = 8
-MAX_DRAFTS: int = 2
-MAX_CRITIC_REVISIONS: int = 1
-MAX_JUDGE_REVISIONS: int = 1
-INITIAL_RETRIEVAL_TOP_K: int = 5
-EXPANDED_RETRIEVAL_TOP_K: int = 10
+PER_ISSUE_RETRIEVAL_TOP_K: int = 3
+MAX_EVIDENCE_CHUNKS: int = 15
 AgentNodeId = Literal[
     "intent",
     "direct",
-    "facts",
+    "planner",
     "retrieval",
     "advocate",
-    "critic",
-    "critic_revision",
-    "judge",
-    "judge_revision",
     "safe",
 ]
 AGENT_NODE_IDS: frozenset[str] = frozenset(
     {
         "intent",
         "direct",
-        "facts",
+        "planner",
         "retrieval",
         "advocate",
-        "critic",
-        "critic_revision",
-        "judge",
-        "judge_revision",
         "safe",
     }
 )
 RETRIEVAL_NUMBER_PATTERN: re.Pattern[str] = re.compile(
-    r"\b(?:rs\.?|inr)?\s*\d[\d,]*(?:\.\d+)?\s*(?:rupees?|%|percent|per cent)?\b",
+    r"(?:₹|\b(?:rs\.?|inr)\s*)\d[\d,]*(?:\.\d+)?(?:\s*rupees?)?\b"
+    r"|\b\d[\d,]*(?:\.\d+)?\s*rupees?\b"
+    r"|\b\d[\d,]*(?:\.\d+)?\s*(?:%|percent\b|per cent\b)"
+    r"|\b\d{1,3}(?:,\d{3})+\b",
     re.IGNORECASE,
-)
-LOAN_RECOVERY_TERMS: str = (
-    "borrower loan recovery agent RBI fair conduct discharge duties responsibly "
-    "communicate authorised recovery agent particulars email SMS before contact "
-    "annual percentage rate APR Key Fact Statement KFS penal charges lending terms"
-)
-THREAT_RETRIEVAL_TERMS: str = (
-    "BNS extortion fear injury death grievous hurt threat demand money deliver "
-    "property criminal intimidation"
 )
 
 
@@ -114,77 +94,83 @@ def _safe_abstention(reason: str) -> str:
 
 
 def _retrieval_query(english_query: str) -> str:
-    normalized_query: str = " ".join(
-        RETRIEVAL_NUMBER_PATTERN.sub(" ", english_query).split()
-    )
-    lowered_query: str = normalized_query.lower()
-    if any(
-        term in lowered_query
-        for term in ("loan", "lender", "borrower", "recovery", "interest")
-    ):
-        normalized_query = f"{normalized_query} {LOAN_RECOVERY_TERMS}"
-    if any(
-        term in lowered_query
-        for term in ("kill", "death", "hurt", "violence", "threat")
-    ):
-        normalized_query = f"{normalized_query} {THREAT_RETRIEVAL_TERMS}"
-    return normalized_query
+    return " ".join(RETRIEVAL_NUMBER_PATTERN.sub(" ", english_query).split())
 
 
-def _retrieve_citations(
+def _retrieve_issue_citations(
     retrieval: RetrievalAdapter,
-    english_query: str,
-    top_k: int,
-    phase: str,
+    issue_plan: IssuePlan,
 ) -> list[dict[str, object]]:
-    retrieval_query: str = _retrieval_query(english_query)
-    logger.info(
-        "retrieval_query",
-        phase=phase,
-        english_query=english_query,
-        retrieval_query=retrieval_query,
-        top_k=top_k,
-    )
-    citations: list[dict[str, object]] = retrieval.retrieve(
-        retrieval_query,
-        top_k=top_k,
-    )
-    for rank, citation in enumerate(citations, start=1):
-        score_value: object = citation.get("score")
-        score: float | None = (
-            float(score_value) if isinstance(score_value, int | float) else None
-        )
+    retrieval_queries: list[str] = [
+        _retrieval_query(issue.retrieval_query) for issue in issue_plan.issues
+    ]
+    for issue, retrieval_query in zip(
+        issue_plan.issues,
+        retrieval_queries,
+        strict=True,
+    ):
         logger.info(
-            "retrieved_chunk",
-            phase=phase,
-            rank=rank,
-            score=score,
-            chunk_id=str(citation.get("chunk_id", "")),
-            citation_string=str(citation.get("citation_string", "")),
-            act=str(citation.get("act", "")),
-            content=str(citation.get("content", "")),
+            "retrieval_query",
+            issue_id=issue.issue_id,
+            issue_question=issue.question,
+            retrieval_query=retrieval_query,
+            top_k=PER_ISSUE_RETRIEVAL_TOP_K,
         )
-    return citations
-
-
-def _has_grounded_claim(state: AgentState) -> bool:
-    draft = state.get("draft")
-    if draft is None:
-        return False
-    available_ids: set[str] = {
-        str(identifier)
-        for citation in state.get("citations", [])
-        for identifier in (
-            citation.get("citation_string"),
-            citation.get("chunk_id"),
-        )
-        if identifier
-    }
-    return any(
-        claim.evidence_strength != "insufficient"
-        and bool(set(claim.citation_ids) & available_ids)
-        for claim in draft.claims
+    started_at: float = perf_counter()
+    results_by_issue: list[list[dict[str, object]]] = retrieval.retrieve_many(
+        retrieval_queries,
+        top_k=PER_ISSUE_RETRIEVAL_TOP_K,
     )
+    merged_citations: dict[str, dict[str, object]] = {}
+    issue_results = list(zip(issue_plan.issues, results_by_issue, strict=True))
+    for result_index in range(PER_ISSUE_RETRIEVAL_TOP_K):
+        for issue, citations in issue_results:
+            if result_index >= len(citations):
+                continue
+            citation = citations[result_index]
+            rank = result_index + 1
+            score_value: object = citation.get("score")
+            score: float | None = (
+                float(score_value) if isinstance(score_value, int | float) else None
+            )
+            logger.info(
+                "retrieved_chunk",
+                issue_id=issue.issue_id,
+                rank=rank,
+                score=score,
+                chunk_id=str(citation.get("chunk_id", "")),
+                citation_string=str(citation.get("citation_string", "")),
+                act=str(citation.get("act", "")),
+                content=str(citation.get("content", "")),
+            )
+            chunk_id: str = str(citation.get("chunk_id", ""))
+            existing: dict[str, object] | None = merged_citations.get(chunk_id)
+            if existing is None:
+                enriched: dict[str, object] = {
+                    **citation,
+                    "matched_issue_ids": [issue.issue_id],
+                    "matched_issue_questions": [issue.question],
+                }
+                merged_citations[chunk_id] = enriched
+                continue
+            matched_ids = cast(list[str], existing["matched_issue_ids"])
+            matched_questions = cast(
+                list[str],
+                existing["matched_issue_questions"],
+            )
+            if issue.issue_id not in matched_ids:
+                matched_ids.append(issue.issue_id)
+                matched_questions.append(issue.question)
+    citations: list[dict[str, object]] = list(merged_citations.values())[
+        :MAX_EVIDENCE_CHUNKS
+    ]
+    logger.info(
+        "parallel_retrieval_complete",
+        issue_count=len(issue_plan.issues),
+        citation_count=len(citations),
+        duration_ms=round((perf_counter() - started_at) * 1000, 1),
+    )
+    return citations
 
 
 def _citation_id_mapping(state: AgentState) -> dict[str, str]:
@@ -200,28 +186,54 @@ def _citation_id_mapping(state: AgentState) -> dict[str, str]:
     return mapping
 
 
-def _resolved_judge_citation_ids(state: AgentState) -> set[str]:
-    judge = state.get("judge")
-    if judge is None:
+def _validated_draft_citation_ids(state: AgentState) -> set[str]:
+    draft: LegalDraft | None = state.get("draft")
+    if draft is None:
         return set()
     mapping: dict[str, str] = _citation_id_mapping(state)
-    return {
-        mapping[citation_id]
-        for citation_id in judge.citation_ids
-        if citation_id in mapping
-    }
+    resolved_ids: set[str] = set()
+    invalid_claims: list[dict[str, object]] = []
+    for claim in draft.claims:
+        if claim.evidence_strength == "insufficient":
+            continue
+        if not claim.citation_ids or any(
+            citation_id not in mapping for citation_id in claim.citation_ids
+        ):
+            invalid_claims.append(
+                {
+                    "claim": claim.claim,
+                    "citation_ids": claim.citation_ids,
+                    "reason": "citation_not_retrieved",
+                }
+            )
+            continue
+        resolved_ids.update(mapping[citation_id] for citation_id in claim.citation_ids)
+    logger.info(
+        "draft_citation_validation",
+        valid_citation_ids=sorted(resolved_ids),
+        invalid_claims=invalid_claims,
+    )
+    return resolved_ids
 
 
-def _citation_ids_exist(state: AgentState) -> bool:
-    judge = state.get("judge")
-    if judge is None or not judge.citation_ids:
-        return False
-    mapping: dict[str, str] = _citation_id_mapping(state)
-    return all(citation_id in mapping for citation_id in judge.citation_ids)
+def _append_follow_up_questions(answer: str, issue_plan: IssuePlan) -> str:
+    missing_questions: list[str] = [
+        question
+        for question in issue_plan.follow_up_questions
+        if question.lower() not in answer.lower()
+    ]
+    if not missing_questions:
+        return answer
+    question_lines: str = "\n".join(
+        f"{index}. {question}"
+        for index, question in enumerate(missing_questions, start=1)
+    )
+    return f"{answer.rstrip()}\n\nTo complete the assessment:\n{question_lines}"
 
 
 def build_agent_graph(memory: Memory, retrieval: RetrievalAdapter):
     def intent_node(state: AgentState) -> dict[str, object]:
+        started_at: float = perf_counter()
         next_steps: int = state["agent_steps"] + 1
         decision = classify_intent(
             state["english_query"],
@@ -232,6 +244,7 @@ def build_agent_graph(memory: Memory, retrieval: RetrievalAdapter):
             node="intent",
             intent=decision.intent,
             agent_steps=next_steps,
+            duration_ms=round((perf_counter() - started_at) * 1000, 1),
         )
         return {"agent_steps": next_steps, "intent": decision}
 
@@ -243,79 +256,63 @@ def build_agent_graph(memory: Memory, retrieval: RetrievalAdapter):
             "terminal_reason": intent.intent,
         }
 
-    def fact_node(state: AgentState) -> dict[str, object]:
+    def planner_node(state: AgentState) -> dict[str, object]:
+        started_at: float = perf_counter()
         next_steps: int = state["agent_steps"] + 1
-        facts = extract_case_facts(state["english_query"])
-        for key, value in facts.model_dump().items():
-            if isinstance(value, str) and value:
-                memory.set_fact(state["session_id"], key, value)
-        logger.info("agent_node", node="facts", agent_steps=next_steps)
-        return {"agent_steps": next_steps, "facts": facts}
+        issue_plan: IssuePlan = plan_legal_issues(
+            state["english_query"],
+            _history(memory, state["session_id"]),
+        )
+        logger.info(
+            "agent_node",
+            node="planner",
+            agent_steps=next_steps,
+            issue_count=len(issue_plan.issues),
+            issues=[issue.model_dump() for issue in issue_plan.issues],
+            follow_up_questions=issue_plan.follow_up_questions,
+            duration_ms=round((perf_counter() - started_at) * 1000, 1),
+        )
+        return {"agent_steps": next_steps, "issue_plan": issue_plan}
 
     def retrieval_node(state: AgentState) -> dict[str, object]:
-        citations: list[dict[str, object]] = _retrieve_citations(
+        citations: list[dict[str, object]] = _retrieve_issue_citations(
             retrieval,
-            state["english_query"],
-            INITIAL_RETRIEVAL_TOP_K,
-            "initial",
+            state["issue_plan"],
         )
         logger.info("agent_node", node="retrieval", citation_count=len(citations))
         return {"citations": citations}
 
     def advocate_node(state: AgentState) -> dict[str, object]:
+        started_at: float = perf_counter()
         next_steps: int = state["agent_steps"] + 1
-        facts: CaseFacts = state["facts"]
-        repair_instructions: list[str] = state.get("repair_instructions", [])
-        draft = draft_legal_answer(
+        draft: LegalDraft = draft_legal_answer(
             state["english_query"],
-            facts,
+            state["issue_plan"],
             _history(memory, state["session_id"]),
             state["citations"],
-            repair_instructions,
         )
-        draft_count: int = state["draft_count"] + 1
+        candidate_state: AgentState = {**state, "draft": draft}
+        citation_ids: set[str] = _validated_draft_citation_ids(candidate_state)
+        final_answer: str = _append_follow_up_questions(
+            draft.draft_answer,
+            state["issue_plan"],
+        )
         logger.info(
             "agent_node",
             node="advocate",
             agent_steps=next_steps,
-            draft_count=draft_count,
             claim_count=len(draft.claims),
             answer_scope=draft.answer_scope,
-            repair_instructions=repair_instructions,
+            grounded=bool(citation_ids),
+            duration_ms=round((perf_counter() - started_at) * 1000, 1),
         )
         return {
             "agent_steps": next_steps,
             "draft": draft,
-            "draft_count": draft_count,
-            "repair_instructions": [],
+            "final_answer": final_answer if citation_ids else "",
+            "final_citation_ids": list(citation_ids),
+            "terminal_reason": "accepted" if citation_ids else "evidence_insufficient",
         }
-
-    def critic_node(state: AgentState) -> dict[str, object]:
-        next_steps: int = state["agent_steps"] + 1
-        critique = critique_draft(state["draft"], state["citations"])
-        logger.info(
-            "agent_node",
-            node="critic",
-            sufficient=critique.sufficient,
-            agent_steps=next_steps,
-            defects=critique.defects,
-            repair_instructions=critique.repair_instructions,
-        )
-        return {"agent_steps": next_steps, "critique": critique}
-
-    def judge_node(state: AgentState) -> dict[str, object]:
-        next_steps: int = state["agent_steps"] + 1
-        judge = judge_draft(state["draft"], state["critique"], state["citations"])
-        logger.info(
-            "agent_node",
-            node="judge",
-            verdict=judge.verdict,
-            agent_steps=next_steps,
-            citation_ids=judge.citation_ids,
-            revision_instructions=judge.revision_instructions,
-            abstention_reason=judge.abstention_reason,
-        )
-        return {"agent_steps": next_steps, "judge": judge}
 
     def safe_abstention_node(state: AgentState) -> dict[str, object]:
         reason: str = state.get("terminal_reason", "evidence_insufficient")
@@ -325,100 +322,37 @@ def build_agent_graph(memory: Memory, retrieval: RetrievalAdapter):
             "terminal_reason": reason,
         }
 
-    def route_after_intent(state: AgentState) -> Literal["direct", "facts", "safe"]:
-        if state["agent_steps"] >= MAX_AGENT_STEPS:
-            return "safe"
+    def route_after_intent(state: AgentState) -> Literal["direct", "planner"]:
         if state["intent"].intent == "legal_question":
-            return "facts"
+            return "planner"
         return "direct"
 
-    def route_after_critic(state: AgentState) -> Literal["advocate", "judge", "safe"]:
-        critique = state["critique"]
-        if critique.sufficient:
-            if state["agent_steps"] >= MAX_AGENT_STEPS:
-                return "safe"
-            return "judge"
-        if (
-            state["draft_count"] < MAX_DRAFTS
-            and state["critic_revision_count"] < MAX_CRITIC_REVISIONS
-            and state["agent_steps"] < MAX_AGENT_STEPS
-        ):
-            return "advocate"
-        if state["agent_steps"] < MAX_AGENT_STEPS and _has_grounded_claim(state):
-            return "judge"
-        return "safe"
-
-    def route_after_judge(state: AgentState) -> Literal["advocate", "end", "safe"]:
-        judge = state["judge"]
-        if (
-            judge.verdict == "accept"
-            and judge.final_answer
-            and _citation_ids_exist(state)
-        ):
+    def route_after_advocate(state: AgentState) -> Literal["end", "safe"]:
+        if state.get("final_answer") and state.get("final_citation_ids"):
             return "end"
-        if (
-            judge.verdict == "revise"
-            and state["draft_count"] < MAX_DRAFTS
-            and state["judge_revision_count"] < MAX_JUDGE_REVISIONS
-            and state["agent_steps"] < MAX_AGENT_STEPS
-        ):
-            return "advocate"
         return "safe"
-
-    def prepare_critic_revision(state: AgentState) -> dict[str, object]:
-        critique = state["critique"]
-        citations: list[dict[str, object]] = _retrieve_citations(
-            retrieval,
-            state["english_query"],
-            EXPANDED_RETRIEVAL_TOP_K,
-            "critic_revision",
-        )
-        return {
-            "critic_revision_count": state["critic_revision_count"] + 1,
-            "repair_instructions": critique.repair_instructions,
-            "citations": citations,
-        }
-
-    def prepare_judge_revision(state: AgentState) -> dict[str, object]:
-        judge = state["judge"]
-        return {
-            "judge_revision_count": state["judge_revision_count"] + 1,
-            "repair_instructions": judge.revision_instructions,
-        }
 
     graph = StateGraph(cast(type[BaseModel], AgentState))
     graph.add_node("intent", intent_node)
     graph.add_node("direct", direct_response_node)
-    graph.add_node("facts", fact_node)
+    graph.add_node("planner", planner_node)
     graph.add_node("retrieval", retrieval_node)
     graph.add_node("advocate", advocate_node)
-    graph.add_node("critic", critic_node)
-    graph.add_node("judge", judge_node)
-    graph.add_node("critic_revision", prepare_critic_revision)
-    graph.add_node("judge_revision", prepare_judge_revision)
     graph.add_node("safe", safe_abstention_node)
     graph.add_edge(START, "intent")
     graph.add_conditional_edges(
         "intent",
         route_after_intent,
-        {"direct": "direct", "facts": "facts", "safe": "safe"},
+        {"direct": "direct", "planner": "planner"},
     )
     graph.add_edge("direct", END)
-    graph.add_edge("facts", "retrieval")
+    graph.add_edge("planner", "retrieval")
     graph.add_edge("retrieval", "advocate")
-    graph.add_edge("advocate", "critic")
     graph.add_conditional_edges(
-        "critic",
-        route_after_critic,
-        {"advocate": "critic_revision", "judge": "judge", "safe": "safe"},
+        "advocate",
+        route_after_advocate,
+        {"end": END, "safe": "safe"},
     )
-    graph.add_edge("critic_revision", "advocate")
-    graph.add_conditional_edges(
-        "judge",
-        route_after_judge,
-        {"advocate": "judge_revision", "end": END, "safe": "safe"},
-    )
-    graph.add_edge("judge_revision", "advocate")
     graph.add_edge("safe", END)
     return graph.compile()
 
@@ -428,9 +362,6 @@ def _initial_state(english_query: str, session_id: str) -> AgentState:
         "english_query": english_query,
         "session_id": session_id,
         "agent_steps": 0,
-        "draft_count": 0,
-        "critic_revision_count": 0,
-        "judge_revision_count": 0,
     }
 
 
@@ -441,37 +372,16 @@ def _node_detail(node: AgentNodeId, delta: dict[str, object]) -> str | None:
             return f"Classified as {decision.intent}"
     if node == "direct":
         return "Prepared direct response"
-    if node == "facts":
-        return "Extracted case facts"
+    if node == "planner":
+        plan = delta.get("issue_plan")
+        if isinstance(plan, IssuePlan):
+            return f"Planned {len(plan.issues)} legal issues"
     if node == "retrieval":
         citations = delta.get("citations")
         if isinstance(citations, list):
             return f"Retrieved {len(citations)} citations"
     if node == "advocate":
-        draft_count = delta.get("draft_count")
-        if isinstance(draft_count, int):
-            return f"Prepared draft {draft_count}"
-    if node == "critic":
-        critique = delta.get("critique")
-        if isinstance(critique, CritiqueDecision):
-            return "Evidence sufficient" if critique.sufficient else "Revision required"
-    if node == "critic_revision":
-        revision_count = delta.get("critic_revision_count")
-        citations = delta.get("citations")
-        if isinstance(revision_count, int):
-            citation_count: int = len(citations) if isinstance(citations, list) else 0
-            return (
-                f"Prepared critic revision {revision_count} with "
-                f"{citation_count} citations"
-            )
-    if node == "judge":
-        judge = delta.get("judge")
-        if isinstance(judge, JudgeDecision):
-            return f"Verdict: {judge.verdict}"
-    if node == "judge_revision":
-        revision_count = delta.get("judge_revision_count")
-        if isinstance(revision_count, int):
-            return f"Prepared judge revision {revision_count}"
+        return "Prepared and validated the issue-by-issue answer"
     if node == "safe":
         return "Prepared safe response"
     return None
@@ -484,11 +394,7 @@ def _outcome_from_state(
 ) -> AgentGraphOutcome:
     answer: str = output.get("final_answer", "")
     citation_ids: set[str] = set(output.get("final_citation_ids", []))
-    judge = output.get("judge")
     terminal_reason: str = output.get("terminal_reason", "accepted")
-    if judge and judge.verdict == "accept" and terminal_reason == "accepted":
-        answer = judge.final_answer or answer
-        citation_ids = _resolved_judge_citation_ids(output)
     citations: list[dict[str, object]] = [
         citation
         for citation in output.get("citations", [])
