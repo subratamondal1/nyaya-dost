@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     sqlite_path: Path = BACKEND_ROOT / "legalfriend.db"
 
     dense_model_name: str = "zeroentropy/zembed-1"
+    dense_model_dtype: str = "bfloat16"
     sparse_model_name: str = "Qdrant/bm25"
     collection_name: str = "legal_acts"
     retrieval_top_k: int = 5
