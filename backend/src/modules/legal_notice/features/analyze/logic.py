@@ -66,7 +66,9 @@ def translate_for_speech(text: str, target_lang_code: str) -> str:
 
 def synthesize_speech(text: str, target_lang_code: str) -> bytes:
     chunks: list[str] = chunk_by_sentence(text, TTS_CHAR_LIMIT) or [text]
-    audio_chunks: list[bytes] = [sarvam.speak(chunk, target_lang_code) for chunk in chunks]
+    audio_chunks: list[bytes] = [
+        sarvam.speak(chunk, target_lang_code) for chunk in chunks
+    ]
     if len(audio_chunks) == 1:
         return audio_chunks[0]
     with wave.open(io.BytesIO(audio_chunks[0]), "rb") as first_wav:
@@ -256,6 +258,12 @@ async def analyze_voice(
         if detected_language_code == "en-IN"
         else str(sarvam.transcribe_translate(audio_bytes)["translated_english_query"])
     )
+    logger.info(
+        "voice_input_ready",
+        detected_language_code=detected_language_code,
+        verbatim_text=verbatim_text,
+        english_query=english_query,
+    )
     return await finalize_response(
         verbatim_text=verbatim_text,
         english_query=english_query,
@@ -278,6 +286,13 @@ async def analyze_text(
         query
         if source_lang_code == "en-IN"
         else sarvam.translate_text(query, "en-IN", source_lang_code=source_lang_code)
+    )
+    logger.info(
+        "text_input_ready",
+        source_language_code=source_lang_code,
+        target_language_code=target_lang_code,
+        verbatim_text=query,
+        english_query=english_query,
     )
     return await finalize_response(
         verbatim_text=query,
@@ -314,6 +329,12 @@ async def analyze_voice_stream(
                 sarvam.transcribe_translate(audio_bytes)["translated_english_query"]
             )
         )
+        logger.info(
+            "voice_input_ready",
+            detected_language_code=detected_language_code,
+            verbatim_text=verbatim_text,
+            english_query=english_query,
+        )
     except Exception as exc:
         stage: str = exc.stage if isinstance(exc, PipelineError) else "voice_input"
         logger.error("stream_pipeline_error", stage=stage, error=str(exc))
@@ -347,6 +368,13 @@ async def analyze_text_stream(
                 "en-IN",
                 source_lang_code=source_lang_code,
             )
+        )
+        logger.info(
+            "text_input_ready",
+            source_language_code=source_lang_code,
+            target_language_code=target_lang_code,
+            verbatim_text=query,
+            english_query=english_query,
         )
     except Exception as exc:
         stage: str = exc.stage if isinstance(exc, PipelineError) else "text_input"
