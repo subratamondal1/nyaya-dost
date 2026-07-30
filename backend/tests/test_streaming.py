@@ -91,7 +91,7 @@ async def test_greeting_stream_reports_actual_direct_path(tmp_path: Path) -> Non
 @pytest.mark.asyncio
 async def test_immediate_threat_stream_skips_retrieval(tmp_path: Path) -> None:
     items = await collect_graph_items(
-        "A recovery agent is outside my house and threatening to kill me.",
+        "Someone is outside my house and threatening to kill me.",
         "urgent-safety",
         tmp_path / "urgent.sqlite",
     )
@@ -310,6 +310,37 @@ def test_rate_only_question_routes_to_legal_reasoning_without_amount() -> None:
     )
     assert decision.intent == "legal_question"
     assert decision.needs_retrieval is True
+
+
+def test_retrieval_logs_every_ranked_chunk(monkeypatch: MonkeyPatch) -> None:
+    retrieval = StubRetrieval()
+    log_events: list[tuple[str, dict[str, object]]] = []
+
+    def capture_log(event: str, **values: object) -> None:
+        log_events.append((event, values))
+
+    monkeypatch.setattr(graph.logger, "info", capture_log)
+    citations = graph._retrieve_citations(
+        cast(RetrievalAdapter, retrieval),
+        "I received a legal notice for my loan.",
+        5,
+        "initial",
+    )
+
+    assert len(citations) == 1
+    query_event = next(
+        values for event, values in log_events if event == "retrieval_query"
+    )
+    chunk_event = next(
+        values for event, values in log_events if event == "retrieved_chunk"
+    )
+    assert query_event["english_query"] == "I received a legal notice for my loan."
+    assert query_event["top_k"] == 5
+    assert chunk_event["rank"] == 1
+    assert chunk_event["score"] == 1.0
+    assert chunk_event["content"] == (
+        "A cheque dishonour notice must satisfy the statutory conditions."
+    )
 
 
 @pytest.mark.asyncio
