@@ -15,11 +15,10 @@ from src.modules.legal_notice.features.analyze.graph import (
     stream_agent_graph,
 )
 from src.modules.legal_notice.features.analyze.state import (
-    CaseFacts,
-    CritiqueDecision,
-    JudgeDecision,
+    IssuePlan,
     LegalClaim,
     LegalDraft,
+    LegalIssue,
 )
 from src.modules.legal_notice.implementations.retrieval_adapter import RetrievalAdapter
 
@@ -27,6 +26,7 @@ from src.modules.legal_notice.implementations.retrieval_adapter import Retrieval
 class StubRetrieval:
     def __init__(self) -> None:
         self.top_k_values: list[int | None] = []
+        self.queries: list[str] = []
 
     def retrieve(
         self,
@@ -43,6 +43,14 @@ class StubRetrieval:
                 "score": 1.0,
             }
         ]
+
+    def retrieve_many(
+        self,
+        english_queries: list[str],
+        top_k: int | None = None,
+    ) -> list[list[dict[str, object]]]:
+        self.queries.extend(english_queries)
+        return [self.retrieve(query, top_k) for query in english_queries]
 
 
 def retrieval_stub() -> RetrievalAdapter:
@@ -119,27 +127,38 @@ def test_threat_with_loan_and_payment_demand_routes_to_urgent_legal_reasoning() 
 
 
 @pytest.mark.asyncio
-async def test_legal_stream_reports_critic_revision_path(
+async def test_legal_stream_plans_retrieves_and_answers_once(
     tmp_path: Path,
     monkeypatch: MonkeyPatch,
 ) -> None:
-    critique_count: int = 0
+    issue_plan = IssuePlan(
+        issues=[
+            LegalIssue(
+                issue_id="legal_notice",
+                question="What deadline applies to the cheque notice?",
+                retrieval_query="Section 138 cheque notice deadline",
+            )
+        ],
+        follow_up_questions=["Can you share the notice image?"],
+    )
 
-    def extract_case_facts(english_query: str) -> CaseFacts:
-        return CaseFacts(loan_amount="Rs 50,000", threat_type="Section 138 notice")
+    def plan_legal_issues(english_query: str, recent_history: str) -> IssuePlan:
+        return issue_plan
 
     def draft_legal_answer(
         english_query: str,
-        facts: CaseFacts,
+        plan: IssuePlan,
         recent_history: str,
         citations: list[dict[str, object]],
-        repair_instructions: list[str],
     ) -> LegalDraft:
         return LegalDraft(
-            draft_answer="Review the notice deadlines. [1]",
+            draft_answer=(
+                "Review the statutory conditions. "
+                "Section 138, Negotiable Instruments Act, 1881"
+            ),
             claims=[
                 LegalClaim(
-                    claim="The statutory notice deadlines must be checked.",
+                    claim="The statutory notice conditions must be checked.",
                     citation_ids=["Section 138, Negotiable Instruments Act, 1881"],
                     evidence_strength="direct",
                 )
@@ -147,39 +166,12 @@ async def test_legal_stream_reports_critic_revision_path(
             answer_scope="Section 138 notice",
         )
 
-    def critique_draft(
-        draft: LegalDraft,
-        citations: list[dict[str, object]],
-    ) -> CritiqueDecision:
-        nonlocal critique_count
-        critique_count += 1
-        if critique_count == 1:
-            return CritiqueDecision(
-                sufficient=False,
-                defects=["Add the payment deadline."],
-                repair_instructions=["State the 15-day payment deadline."],
-            )
-        return CritiqueDecision(sufficient=True)
-
-    def judge_draft(
-        draft: LegalDraft,
-        critique: CritiqueDecision,
-        citations: list[dict[str, object]],
-    ) -> JudgeDecision:
-        return JudgeDecision(
-            verdict="accept",
-            final_answer="Review the notice and the 15-day payment deadline. [1]",
-            citation_ids=["Section 138, Negotiable Instruments Act, 1881"],
-        )
-
-    monkeypatch.setattr(graph, "extract_case_facts", extract_case_facts)
+    monkeypatch.setattr(graph, "plan_legal_issues", plan_legal_issues)
     monkeypatch.setattr(graph, "draft_legal_answer", draft_legal_answer)
-    monkeypatch.setattr(graph, "critique_draft", critique_draft)
-    monkeypatch.setattr(graph, "judge_draft", judge_draft)
 
     items = await collect_graph_items(
         "I received a legal notice under Section 138 for a dishonoured cheque.",
-        "legal-revision",
+        "legal-plan",
         tmp_path / "legal.sqlite",
     )
     completed_nodes = [
@@ -187,81 +179,54 @@ async def test_legal_stream_reports_critic_revision_path(
         for item in items
         if isinstance(item, AgentNodeEvent) and item.event == "agent_done"
     ]
-    assert completed_nodes == [
-        "intent",
-        "facts",
-        "retrieval",
-        "advocate",
-        "critic",
-        "critic_revision",
-        "advocate",
-        "critic",
-        "judge",
-    ]
+    assert completed_nodes == ["intent", "planner", "retrieval", "advocate"]
     outcome = items[-1]
     assert isinstance(outcome, AgentGraphOutcome)
-    assert outcome.answer == "Review the notice and the 15-day payment deadline. [1]"
+    assert "Section 138" in outcome.answer
+    assert "Can you share the notice image?" in outcome.answer
     assert len(outcome.citations) == 1
 
 
 @pytest.mark.asyncio
-async def test_legal_stream_releases_grounded_subset_after_critic_rejection(
+async def test_legal_stream_abstains_when_claim_citation_is_missing(
     tmp_path: Path,
     monkeypatch: MonkeyPatch,
 ) -> None:
-    def extract_case_facts(english_query: str) -> CaseFacts:
-        return CaseFacts(loan_amount="Rs 10,000", threat_type="midnight demand")
+    issue_plan = IssuePlan(
+        issues=[
+            LegalIssue(
+                issue_id="police_procedure",
+                question="Must the borrower go to a police station?",
+                retrieval_query="loan recovery police procedure",
+            )
+        ]
+    )
 
-    def draft_legal_answer(
-        english_query: str,
-        facts: CaseFacts,
-        recent_history: str,
-        citations: list[dict[str, object]],
-        repair_instructions: list[str],
-    ) -> LegalDraft:
-        return LegalDraft(
-            draft_answer="The recovery agent must be identified before contact.",
+    monkeypatch.setattr(
+        graph,
+        "plan_legal_issues",
+        lambda english_query, recent_history: issue_plan,
+    )
+    monkeypatch.setattr(
+        graph,
+        "draft_legal_answer",
+        lambda english_query, plan, recent_history, citations: LegalDraft(
+            draft_answer="The borrower must report to the police immediately.",
             claims=[
                 LegalClaim(
-                    claim="The recovery agent must be identified before contact.",
-                    citation_ids=["ni_act_1881_s138"],
-                    evidence_strength="contextual",
+                    claim="The borrower must report to the police immediately.",
+                    citation_ids=["missing-citation"],
+                    evidence_strength="direct",
                 )
             ],
-            missing_information=["Whether the caller is an assigned recovery agent"],
-            answer_scope="qualified recovery guidance",
-        )
-
-    def critique_draft(
-        draft: LegalDraft,
-        citations: list[dict[str, object]],
-    ) -> CritiqueDecision:
-        return CritiqueDecision(
-            sufficient=False,
-            defects=["Remove the unsupported police-procedure conclusion."],
-            repair_instructions=["Release only the supported recovery point."],
-        )
-
-    def judge_draft(
-        draft: LegalDraft,
-        critique: CritiqueDecision,
-        citations: list[dict[str, object]],
-    ) -> JudgeDecision:
-        return JudgeDecision(
-            verdict="accept",
-            final_answer="The supplied excerpt supports this recovery point. [1]",
-            citation_ids=["Section 138, Negotiable Instruments Act, 1881"],
-        )
-
-    monkeypatch.setattr(graph, "extract_case_facts", extract_case_facts)
-    monkeypatch.setattr(graph, "draft_legal_answer", draft_legal_answer)
-    monkeypatch.setattr(graph, "critique_draft", critique_draft)
-    monkeypatch.setattr(graph, "judge_draft", judge_draft)
+            answer_scope="unsupported police procedure",
+        ),
+    )
 
     items = await collect_graph_items(
-        "A lender sent a legal notice and demands that I go to a police station now.",
-        "grounded-subset",
-        tmp_path / "grounded-subset.sqlite",
+        "A lender demands that I go to a police station now.",
+        "unsupported-claim",
+        tmp_path / "unsupported.sqlite",
     )
     completed_nodes = [
         item.node
@@ -270,37 +235,33 @@ async def test_legal_stream_releases_grounded_subset_after_critic_rejection(
     ]
     assert completed_nodes == [
         "intent",
-        "facts",
+        "planner",
         "retrieval",
         "advocate",
-        "critic",
-        "critic_revision",
-        "advocate",
-        "critic",
-        "judge",
+        "safe",
     ]
     outcome = items[-1]
     assert isinstance(outcome, AgentGraphOutcome)
-    assert outcome.answer == "The supplied excerpt supports this recovery point. [1]"
-    assert len(outcome.citations) == 1
+    assert outcome.terminal_reason == "evidence_insufficient"
+    assert outcome.citations == []
 
 
-def test_retrieval_query_removes_numeric_noise_and_adds_recovery_terms() -> None:
+def test_retrieval_query_removes_numeric_noise_without_broadening_issue() -> None:
     query = graph._retrieval_query(
         "I borrowed 10,000 rupees at 1% interest and the lender contacted me."
     )
     assert "10,000" not in query
     assert "1%" not in query
-    assert "recovery agent" in query
-    assert "APR" in query
+    assert "lender contacted me" in query
+    assert "recovery agent" not in query
 
 
-def test_threat_query_adds_extortion_retrieval_terms() -> None:
+def test_threat_query_preserves_focused_legal_terms() -> None:
     query = graph._retrieval_query(
         "A lender threatens to kill me unless I pay Rs 50,000."
     )
-    assert "BNS extortion" in query
-    assert "fear injury death" in query
+    assert "threatens to kill me" in query
+    assert "50,000" not in query
 
 
 def test_rate_only_question_routes_to_legal_reasoning_without_amount() -> None:
@@ -320,11 +281,18 @@ def test_retrieval_logs_every_ranked_chunk(monkeypatch: MonkeyPatch) -> None:
         log_events.append((event, values))
 
     monkeypatch.setattr(graph.logger, "info", capture_log)
-    citations = graph._retrieve_citations(
+    issue_plan = IssuePlan(
+        issues=[
+            LegalIssue(
+                issue_id="legal_notice",
+                question="What rules govern the notice?",
+                retrieval_query="legal notice for loan",
+            )
+        ]
+    )
+    citations = graph._retrieve_issue_citations(
         cast(RetrievalAdapter, retrieval),
-        "I received a legal notice for my loan.",
-        5,
-        "initial",
+        issue_plan,
     )
 
     assert len(citations) == 1
@@ -334,8 +302,8 @@ def test_retrieval_logs_every_ranked_chunk(monkeypatch: MonkeyPatch) -> None:
     chunk_event = next(
         values for event, values in log_events if event == "retrieved_chunk"
     )
-    assert query_event["english_query"] == "I received a legal notice for my loan."
-    assert query_event["top_k"] == 5
+    assert query_event["issue_id"] == "legal_notice"
+    assert query_event["top_k"] == 3
     assert chunk_event["rank"] == 1
     assert chunk_event["score"] == 1.0
     assert chunk_event["content"] == (
@@ -343,49 +311,60 @@ def test_retrieval_logs_every_ranked_chunk(monkeypatch: MonkeyPatch) -> None:
     )
 
 
-@pytest.mark.asyncio
-async def test_critic_revision_expands_retrieval_from_five_to_ten(
-    tmp_path: Path,
-    monkeypatch: MonkeyPatch,
-) -> None:
+def test_issue_retrieval_sends_independent_queries() -> None:
     retrieval = StubRetrieval()
+    issue_plan = IssuePlan(
+        issues=[
+            LegalIssue(
+                issue_id="contact_hours",
+                question="Was the call made during prohibited hours?",
+                retrieval_query="RBI recovery calls after 7 p.m.",
+            ),
+            LegalIssue(
+                issue_id="death_threat",
+                question="What law governs a threat to kill for payment?",
+                retrieval_query="BNS fear of death demand money extortion",
+            ),
+        ]
+    )
 
-    def extract_case_facts(english_query: str) -> CaseFacts:
-        return CaseFacts(loan_amount="Rs 10,000")
+    graph._retrieve_issue_citations(cast(RetrievalAdapter, retrieval), issue_plan)
 
-    def draft_legal_answer(
-        english_query: str,
-        facts: CaseFacts,
-        recent_history: str,
-        citations: list[dict[str, object]],
-        repair_instructions: list[str],
-    ) -> LegalDraft:
-        return LegalDraft(draft_answer="Unresolved", claims=[], answer_scope="test")
+    assert len(retrieval.queries) == 2
+    assert "after 7 p.m." in retrieval.queries[0]
+    assert "fear of death" in retrieval.queries[1]
 
-    def critique_draft(
-        draft: LegalDraft,
-        citations: list[dict[str, object]],
-    ) -> CritiqueDecision:
-        return CritiqueDecision(
-            sufficient=False,
-            repair_instructions=["Retrieve more evidence."],
-        )
 
-    monkeypatch.setattr(graph, "extract_case_facts", extract_case_facts)
-    monkeypatch.setattr(graph, "draft_legal_answer", draft_legal_answer)
-    monkeypatch.setattr(graph, "critique_draft", critique_draft)
+def test_valid_claim_citations_survive_an_invalid_claim() -> None:
+    state = cast(
+        graph.AgentState,
+        {
+            "english_query": "loan threat",
+            "session_id": "partial-grounding",
+            "agent_steps": 1,
+            "citations": StubRetrieval().retrieve("loan threat"),
+            "draft": LegalDraft(
+                draft_answer="A partially supported answer.",
+                claims=[
+                    LegalClaim(
+                        claim="Supported notice condition",
+                        citation_ids=["Section 138, Negotiable Instruments Act, 1881"],
+                        evidence_strength="direct",
+                    ),
+                    LegalClaim(
+                        claim="Unsupported extra conclusion",
+                        citation_ids=["missing-citation"],
+                        evidence_strength="direct",
+                    ),
+                ],
+                answer_scope="partial",
+            ),
+        },
+    )
 
-    items = [
-        item
-        async for item in stream_agent_graph(
-            "I received a legal notice for my loan.",
-            "expanded-retrieval",
-            Memory(tmp_path / "expanded-retrieval.sqlite"),
-            cast(RetrievalAdapter, retrieval),
-        )
-    ]
-    assert isinstance(items[-1], AgentGraphOutcome)
-    assert retrieval.top_k_values == [5, 10]
+    assert graph._validated_draft_citation_ids(state) == {
+        "Section 138, Negotiable Instruments Act, 1881"
+    }
 
 
 @pytest.mark.asyncio
