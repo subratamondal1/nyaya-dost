@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+import torch
 from fastembed import SparseTextEmbedding
 from qdrant_client import QdrantClient, models
 from sentence_transformers import SentenceTransformer
@@ -14,10 +15,11 @@ logger = get_logger(__name__)
 class RetrievalAdapter:
     def __init__(self) -> None:
         self.client = QdrantClient(path=str(settings.qdrant_path))
+        dense_model_dtype: torch.dtype = getattr(torch, settings.dense_model_dtype)
         self.dense_model = SentenceTransformer(
             settings.dense_model_name,
             trust_remote_code=True,
-            model_kwargs={"torch_dtype": "bfloat16"},
+            model_kwargs={"torch_dtype": dense_model_dtype},
         )
         self.sparse_model = SparseTextEmbedding(model_name=settings.sparse_model_name)
 
