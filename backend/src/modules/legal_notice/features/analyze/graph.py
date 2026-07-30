@@ -131,6 +131,42 @@ def _retrieval_query(english_query: str) -> str:
     return normalized_query
 
 
+def _retrieve_citations(
+    retrieval: RetrievalAdapter,
+    english_query: str,
+    top_k: int,
+    phase: str,
+) -> list[dict[str, object]]:
+    retrieval_query: str = _retrieval_query(english_query)
+    logger.info(
+        "retrieval_query",
+        phase=phase,
+        english_query=english_query,
+        retrieval_query=retrieval_query,
+        top_k=top_k,
+    )
+    citations: list[dict[str, object]] = retrieval.retrieve(
+        retrieval_query,
+        top_k=top_k,
+    )
+    for rank, citation in enumerate(citations, start=1):
+        score_value: object = citation.get("score")
+        score: float | None = (
+            float(score_value) if isinstance(score_value, int | float) else None
+        )
+        logger.info(
+            "retrieved_chunk",
+            phase=phase,
+            rank=rank,
+            score=score,
+            chunk_id=str(citation.get("chunk_id", "")),
+            citation_string=str(citation.get("citation_string", "")),
+            act=str(citation.get("act", "")),
+            content=str(citation.get("content", "")),
+        )
+    return citations
+
+
 def _has_grounded_claim(state: AgentState) -> bool:
     draft = state.get("draft")
     if draft is None:
@@ -217,9 +253,11 @@ def build_agent_graph(memory: Memory, retrieval: RetrievalAdapter):
         return {"agent_steps": next_steps, "facts": facts}
 
     def retrieval_node(state: AgentState) -> dict[str, object]:
-        citations: list[dict[str, object]] = retrieval.retrieve(
-            _retrieval_query(state["english_query"]),
-            top_k=INITIAL_RETRIEVAL_TOP_K,
+        citations: list[dict[str, object]] = _retrieve_citations(
+            retrieval,
+            state["english_query"],
+            INITIAL_RETRIEVAL_TOP_K,
+            "initial",
         )
         logger.info("agent_node", node="retrieval", citation_count=len(citations))
         return {"citations": citations}
@@ -227,12 +265,13 @@ def build_agent_graph(memory: Memory, retrieval: RetrievalAdapter):
     def advocate_node(state: AgentState) -> dict[str, object]:
         next_steps: int = state["agent_steps"] + 1
         facts: CaseFacts = state["facts"]
+        repair_instructions: list[str] = state.get("repair_instructions", [])
         draft = draft_legal_answer(
             state["english_query"],
             facts,
             _history(memory, state["session_id"]),
             state["citations"],
-            state.get("repair_instructions", []),
+            repair_instructions,
         )
         draft_count: int = state["draft_count"] + 1
         logger.info(
@@ -240,6 +279,9 @@ def build_agent_graph(memory: Memory, retrieval: RetrievalAdapter):
             node="advocate",
             agent_steps=next_steps,
             draft_count=draft_count,
+            claim_count=len(draft.claims),
+            answer_scope=draft.answer_scope,
+            repair_instructions=repair_instructions,
         )
         return {
             "agent_steps": next_steps,
@@ -256,6 +298,8 @@ def build_agent_graph(memory: Memory, retrieval: RetrievalAdapter):
             node="critic",
             sufficient=critique.sufficient,
             agent_steps=next_steps,
+            defects=critique.defects,
+            repair_instructions=critique.repair_instructions,
         )
         return {"agent_steps": next_steps, "critique": critique}
 
@@ -267,6 +311,9 @@ def build_agent_graph(memory: Memory, retrieval: RetrievalAdapter):
             node="judge",
             verdict=judge.verdict,
             agent_steps=next_steps,
+            citation_ids=judge.citation_ids,
+            revision_instructions=judge.revision_instructions,
+            abstention_reason=judge.abstention_reason,
         )
         return {"agent_steps": next_steps, "judge": judge}
 
@@ -320,9 +367,11 @@ def build_agent_graph(memory: Memory, retrieval: RetrievalAdapter):
 
     def prepare_critic_revision(state: AgentState) -> dict[str, object]:
         critique = state["critique"]
-        citations: list[dict[str, object]] = retrieval.retrieve(
-            _retrieval_query(state["english_query"]),
-            top_k=EXPANDED_RETRIEVAL_TOP_K,
+        citations: list[dict[str, object]] = _retrieve_citations(
+            retrieval,
+            state["english_query"],
+            EXPANDED_RETRIEVAL_TOP_K,
+            "critic_revision",
         )
         return {
             "critic_revision_count": state["critic_revision_count"] + 1,
