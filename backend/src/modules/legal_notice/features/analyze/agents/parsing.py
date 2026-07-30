@@ -39,20 +39,23 @@ def complete_structured[T: BaseModel](
     user_prompt: str,
     schema: type[T],
     max_tokens: int,
+    model: str = "sarvam-105b",
+    attempts: int = STRUCTURED_OUTPUT_ATTEMPTS,
 ) -> T:
     current_prompt: str = user_prompt
     last_error: StructuredOutputError | None = None
-    for attempt in range(STRUCTURED_OUTPUT_ATTEMPTS):
+    for attempt in range(attempts):
         raw: str = sarvam.chat_complete(
             system_prompt,
             current_prompt,
+            model=model,
             max_tokens=max_tokens,
         )
         try:
             return parse_json_response(raw, schema)
         except StructuredOutputError as exc:
             last_error = exc
-            if attempt + 1 < STRUCTURED_OUTPUT_ATTEMPTS:
+            if attempt + 1 < attempts:
                 invalid_output: str = raw[:INVALID_OUTPUT_CONTEXT_LIMIT]
                 current_prompt = (
                     f"{user_prompt}\n\nThe previous response was invalid for "
