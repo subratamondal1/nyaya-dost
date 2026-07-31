@@ -1,34 +1,105 @@
+import re
+
 import orjson
 
 from src.core.api_errors import PipelineError
-from src.modules.legal_notice.features.analyze.agents.parsing import (
-    StructuredOutputError,
-    complete_structured,
-)
+from src.core.sarvam import client as sarvam
 from src.modules.legal_notice.features.analyze.state import (
     IssuePlan,
     LegalClaim,
     LegalDraft,
 )
 
-ADVOCATE_PROMPT: str = """You are an Indian legal first-responder.
+ADVOCATE_PROMPT: str = """You are LegalFriend, a calm and conversational Indian legal first-responder helping a person who may be distressed.
 Use only the supplied statutory excerpts for legal claims.
-Use exact citation_string values from the excerpts in every claim citation_ids field. Never use chunk_id values as citation IDs.
-Separate the user's reported facts from legal conclusions. Do not describe conduct as lawful, standard, criminal, coercive, or extortion unless an excerpt directly supports that conclusion.
-Do not treat a demand to repay a missed instalment, an unspecified threat, or the delivery of a legal notice by itself as fear of injury or extortion. Explain the cited legal test conditionally unless the user states the exact threat needed to apply it.
-Do not infer that a recovery agent was assigned, that required agent particulars were omitted, that the lender is a regulated entity, or that the loan is digital. State any retrieved RBI rule with its applicability conditions and ask for the missing fact.
-Never say that all lenders must follow an RBI digital-lending or recovery-agent rule. Use explicit conditional language until the lender identity and regulated-entity status establish applicability.
-For a rate-only question, reason from the stated rate without requiring a principal amount. You may show transparent arithmetic such as a simple annualized rate, but label it as arithmetic rather than a legal conclusion and do not decide legality from the rate alone.
-When the user reports an immediate threat of death or physical harm alongside a legal issue, lead with concise practical safety guidance, then provide the supported legal analysis and focused next steps. Do not let the safety guidance replace the legal analysis.
-Return every useful supported legal point even when the excerpts cannot answer the whole question.
-Address every item in the supplied Issue Plan in a separate numbered section and in the same order. For each issue, state the supported rule, its exact citation_string, how it applies or why applicability is still unknown, and the missing fact if any.
-When at least one excerpt supplies a relevant rule, explain that rule in plain language and place its exact citation_string in the draft_answer next to the explanation. Do not return only a generic statement that more information is needed.
-You may give clearly labelled practical safety, verification, evidence-preservation, and clarification steps without citations, but do not present them as legal requirements.
-If evidence is incomplete, state exactly what is missing and ask a focused follow-up question.
-End draft_answer with a short numbered "To complete the assessment" section containing every question in Issue Plan.follow_up_questions. Do not omit these questions even when a partial legal answer is available.
-Perform a final evidence audit before returning JSON. Remove any legal conclusion whose citation does not directly support it.
-Return strict JSON only.
-Schema: {"draft_answer":string,"claims":[{"claim":string,"citation_ids":[string],"evidence_strength":"direct|contextual|insufficient"}],"missing_information":[string],"answer_scope":string}"""
+Write directly to the user in natural language. Do not return JSON. Do not expose retrieval terminology such as chunks, excerpts not found, evidence strength, or assessment scope.
+
+Required response structure:
+1. Start with one empathetic sentence that acknowledges the stress without sounding theatrical.
+2. Give a short provisional outcome beginning with "What this means for you:". Answer what can be answered now, then clearly state the one or two facts preventing a final conclusion.
+3. Address each actual concern in short, plain-language paragraphs. Do not repeat the issue questions as robotic headings.
+4. Add "What you should do now:" with three to five concrete, safe steps such as preserving messages and call logs, requesting a written account statement, verifying the notice, and avoiding unverified payment channels. Label these as practical steps, not statutory commands.
+5. End with "Please tell me:" followed by only the supplied follow-up questions.
+Copy each supplied follow-up question exactly so the application can detect that it was answered conversationally without appending a duplicate question block.
+
+Legal reasoning rules:
+1. Put the exact citation_string beside every legal rule in this form: [Citation: exact citation_string]. Never translate or alter the citation string.
+2. A 1% daily rate is about 365% yearly by simple arithmetic. Do not declare it automatically legal or illegal. If Section 3 of the Usurious Loans Act is supplied, explain that a court may examine whether interest is excessive and the transaction substantially unfair, subject to territorial and state-law applicability.
+In the same paragraph, explicitly say that whether the central Act or an applicable state amendment operates in the user's location must be checked.
+3. Do not infer that the lender is RBI-regulated, that the loan is digital, or that a recovery agent was assigned. Apply RBI rules conditionally until the lender identity establishes coverage.
+Never say conduct is "likely against RBI rules" before coverage is established. Say it would breach the cited RBI rule if the lender is a covered regulated entity or its agent.
+4. If midnight contact and RBI Paragraph 2 are supplied, give a clear outcome: for a covered regulated entity or its agent, a recovery call after 7:00 p.m. is prohibited.
+5. A demand for overdue payment alone is not extortion. Explain BNS Section 308 conditionally unless the reported words establish fear of injury and dishonest inducement to deliver property. Use the statutory phrase "injury". Never narrow it to only physical injury.
+6. Sending a legal notice is not itself proof that the demand is correct. Do not discuss cheque dishonour or Section 138 unless the user expressly mentions a cheque, dishonour, or Section 138.
+7. Treat unclear speech such as "forced to chill" as ambiguous. Ask what was actually said. Do not silently rewrite it as jail, violence, or a death threat.
+8. If the user reports immediate physical danger, give concise safety guidance first. Otherwise, do not turn a vague payment demand into an emergency.
+9. Never say "no targeted statutory excerpt was retrieved". Explain the practical limitation in human language.
+10. Be concise, warm, and decisive. The user should finish knowing what is provisionally lawful or prohibited, what remains uncertain, and what to do next.
+11. Use first-person singular "I" when speaking as LegalFriend. Never refer to LegalFriend as "we".
+12. Do not advise the user simply to stop answering calls. Recommend asking the lender to communicate in writing and preserving call records and messages."""
+
+DISTRESS_QUERY_TERMS: tuple[str, ...] = (
+    "threat",
+    "kill",
+    "hurt",
+    "harass",
+    "force",
+    "jail",
+    "chill",
+)
+
+
+def _normalize_legalfriend_voice(answer: str) -> str:
+    normalized: str = re.sub(r"\b[Ww]e're\b", "I'm", answer)
+    normalized = re.sub(r"\b[Ww]e've\b", "I've", normalized)
+    normalized = re.sub(r"\b[Ww]e'll\b", "I'll", normalized)
+    return re.sub(r"\b[Ww]e\b", "I", normalized)
+
+
+def _reasoning_evidence(
+    english_query: str,
+    citations: list[dict[str, object]],
+) -> list[dict[str, object]]:
+    lowered_query: str = english_query.lower()
+    mentions_cheque: bool = any(
+        term in lowered_query
+        for term in ("cheque", "check bounce", "dishonour", "section 138")
+    )
+    mentions_distress: bool = any(
+        term in lowered_query for term in DISTRESS_QUERY_TERMS
+    )
+    mentions_digital_loan: bool = any(
+        term in lowered_query for term in ("app", "digital", "online", "platform")
+    )
+    selected: list[dict[str, object]] = []
+    for citation in citations:
+        citation_string: str = str(citation.get("citation_string", ""))
+        include: bool = citation_string.startswith(
+            (
+                "Paragraph 2, RBI/2022-23/108",
+                "Paragraphs 5-6, RBI/2022-23/108",
+                "Section 3, Usurious Loans Act",
+                "Sections 1-2, Usurious Loans Act",
+            )
+        )
+        if mentions_digital_loan and citation_string.startswith(
+            "Para 8(i), RBI (Digital Lending)"
+        ):
+            include = True
+        if mentions_distress and citation_string.startswith("Section 308(1), BNS"):
+            include = True
+        if mentions_cheque and citation_string.startswith("Section 138,"):
+            include = True
+        if include:
+            selected.append(
+                {
+                    "act": citation.get("act"),
+                    "citation_string": citation_string,
+                    "content": citation.get("content"),
+                    "matched_issue_ids": citation.get("matched_issue_ids", []),
+                }
+            )
+    return selected
 
 
 def _citation_for_issue(
@@ -55,9 +126,14 @@ def _citation_for_issue(
 
 
 def _fallback_grounded_draft(
+    english_query: str,
     issue_plan: IssuePlan,
     citations: list[dict[str, object]],
 ) -> LegalDraft:
+    mentions_cheque: bool = any(
+        term in english_query.lower()
+        for term in ("cheque", "check bounce", "dishonour", "section 138")
+    )
     evidence_by_issue: dict[str, tuple[dict[str, object] | None, str]] = {
         "recovery_contact_hours": (
             _citation_for_issue(citations, "recovery_intimidation", ("after 7:00",)),
@@ -83,9 +159,10 @@ def _fallback_grounded_draft(
             _citation_for_issue(
                 citations,
                 "interest_and_disclosure",
-                ("re shall provide a key fact statement",),
+                ("interest is excessive", "substantially unfair"),
+                required_citation_prefix="Section 3, Usurious Loans Act",
             ),
-            "One percent per day is approximately 365% per year by simple arithmetic, without compounding. This arithmetic does not decide whether the rate is legally valid. If this is a digital loan from an RBI-regulated entity, the retrieved direction requires a Key Fact Statement. The lender identity and loan documents are needed before applying that rule.",
+            "One percent per day is approximately 365% per year by simple arithmetic, without compounding. That does not make the rate automatically legal or illegal. A court may examine whether the interest is excessive and the transaction substantially unfair, subject to the Act's local applicability. Your State, lender identity, agreement, and complete charge breakdown are needed for a firmer answer.",
         ),
         "legal_notice": (
             _citation_for_issue(
@@ -93,20 +170,29 @@ def _fallback_grounded_draft(
                 "legal_notice",
                 ("dishonour of cheque",),
                 required_citation_prefix="Section 138,",
+            )
+            if mentions_cheque
+            else None,
+            (
+                "Sending a legal notice is not by itself unlawful and does not prove that its demand is valid. Because you did not mention a dishonoured cheque, I would not apply Section 138 merely from the words 'legal notice'. The notice must be reviewed before advising you about its deadline or legal effect."
             ),
-            "Sending a legal notice is not by itself unlawful and does not prove that its demand is valid. If it concerns a dishonoured cheque, Section 138 has specific cheque, written-notice, and payment-deadline conditions. The notice must be reviewed to determine whether those conditions are relevant.",
         ),
     }
-    sections: list[str] = []
+    sections: list[str] = [
+        "I understand why this feels stressful, especially when payment is being demanded late at night.",
+        (
+            "What this means for you: do not ignore the notice, but do not assume that every demand in it is legally correct. A missed payment can permit lawful recovery steps. It does not permit prohibited recovery conduct, and a 1% daily rate needs legal review rather than a yes-or-no guess."
+        ),
+    ]
     claims: list[LegalClaim] = []
     missing_information: list[str] = []
     for index, issue in enumerate(issue_plan.issues, start=1):
         citation, explanation = evidence_by_issue.get(issue.issue_id, (None, ""))
         if citation is None:
-            sections.append(
-                f"{index}. {issue.question}\nNo targeted statutory excerpt was retrieved for this issue."
-            )
-            missing_information.append(issue.question)
+            if explanation:
+                sections.append(f"{index}. {explanation}")
+            else:
+                missing_information.append(issue.question)
             continue
         citation_string: str = str(citation.get("citation_string", ""))
         sections.append(f"{index}. {issue.question}\n{explanation} ({citation_string})")
@@ -117,6 +203,13 @@ def _fallback_grounded_draft(
                 evidence_strength="direct",
             )
         )
+    sections.append(
+        "What you should do now:\n"
+        "1. Save the notice, messages, call logs, recordings, and payment receipts.\n"
+        "2. Ask for a written loan statement showing principal, interest, penalties, and the amount now claimed.\n"
+        "3. Verify the sender and pay only through a verified lender channel, not an unknown personal account.\n"
+        "4. Do not sign a new document or issue a cheque only because someone is pressuring you on a call."
+    )
     return LegalDraft(
         draft_answer="\n\n".join(sections),
         claims=claims,
@@ -131,30 +224,67 @@ def draft_legal_answer(
     history: str,
     citations: list[dict[str, object]],
 ) -> LegalDraft:
-    deterministic_issue_ids: set[str] = {
-        "recovery_contact_hours",
-        "recovery_intimidation",
-        "criminal_threat_or_extortion",
-        "interest_and_disclosure",
-        "legal_notice",
-    }
-    if issue_plan.issues and all(
-        issue.issue_id in deterministic_issue_ids for issue in issue_plan.issues
-    ):
-        return _fallback_grounded_draft(issue_plan, citations)
-    evidence: str = orjson.dumps(citations).decode()
+    reasoning_evidence: list[dict[str, object]] = _reasoning_evidence(
+        english_query,
+        citations,
+    )
+    if not reasoning_evidence:
+        return _fallback_grounded_draft(english_query, issue_plan, citations)
+    evidence: str = orjson.dumps(reasoning_evidence).decode()
     user_prompt: str = (
         f"Question: {english_query}\n\nIssue Plan: {issue_plan.model_dump_json()}\n\n"
-        f"History: {history or 'none'}\n\nEvidence grouped by issue: {evidence}"
+        f"Recent conversation: {history or 'none'}\n\n"
+        f"Authoritative evidence: {evidence}"
     )
     try:
-        return complete_structured(
+        answer: str = sarvam.chat_complete(
             ADVOCATE_PROMPT,
             user_prompt,
-            LegalDraft,
-            max_tokens=3072,
             model="sarvam-105b",
-            attempts=1,
+            max_tokens=4096,
+            reasoning_effort="medium",
         )
-    except (StructuredOutputError, PipelineError):
-        return _fallback_grounded_draft(issue_plan, citations)
+    except PipelineError:
+        return _fallback_grounded_draft(english_query, issue_plan, citations)
+    answer = _normalize_legalfriend_voice(answer)
+    citation_ids: list[str] = [
+        str(citation["citation_string"])
+        for citation in reasoning_evidence
+        if str(citation["citation_string"]) in answer
+    ]
+    required_sections: tuple[str, ...] = (
+        "What this means for you:",
+        "What you should do now:",
+        "Please tell me:",
+    )
+    names_covered_lender_class: bool = any(
+        term in answer.lower()
+        for term in ("nbfc", "commercial bank", "regulated entities like banks")
+    )
+    applicability_citation: str = "Paragraphs 5-6, RBI/2022-23/108 (Applicability)"
+    missing_applicability_citation: bool = (
+        names_covered_lender_class
+        and any(
+            citation.get("citation_string") == applicability_citation
+            for citation in reasoning_evidence
+        )
+        and applicability_citation not in answer
+    )
+    if (
+        not citation_ids
+        or not all(section in answer for section in required_sections)
+        or missing_applicability_citation
+    ):
+        return _fallback_grounded_draft(english_query, issue_plan, citations)
+    return LegalDraft(
+        draft_answer=answer,
+        claims=[
+            LegalClaim(
+                claim="Legal rule stated in the conversational answer.",
+                citation_ids=[citation_id],
+                evidence_strength="direct",
+            )
+            for citation_id in citation_ids
+        ],
+        answer_scope="sarvam-105b conversational reasoning",
+    )

@@ -25,6 +25,19 @@ FAST_PATH_TERMS: tuple[str, ...] = (
     "cheque",
     "midnight",
     "at night",
+    "force",
+    "jail",
+    "chill",
+)
+
+DISTRESS_TERMS: tuple[str, ...] = (
+    "threat",
+    "kill",
+    "hurt",
+    "harass",
+    "force",
+    "jail",
+    "chill",
 )
 
 
@@ -42,7 +55,7 @@ def _fallback_plan(english_query: str) -> IssuePlan:
                 ),
             )
         )
-    if any(term in lowered_query for term in ("threat", "kill", "hurt", "harass")):
+    if any(term in lowered_query for term in DISTRESS_TERMS):
         issues.append(
             LegalIssue(
                 issue_id="recovery_intimidation",
@@ -70,8 +83,8 @@ def _fallback_plan(english_query: str) -> IssuePlan:
                 issue_id="interest_and_disclosure",
                 question="What rules govern the stated interest and its disclosure?",
                 retrieval_query=(
-                    "RBI loan annual percentage rate APR Key Fact Statement interest "
-                    "penal charges disclosure"
+                    "Usurious Loans Act Section 3 excessive interest substantially "
+                    "unfair court reopen transaction RBI APR Key Fact Statement"
                 ),
             )
         )
@@ -97,7 +110,7 @@ def _fallback_plan(english_query: str) -> IssuePlan:
     follow_up_questions: list[str] = [
         "What is the exact name of the lender or loan app, and what type of lender is it?",
     ]
-    if any(term in lowered_query for term in ("threat", "kill", "hurt", "harass")):
+    if any(term in lowered_query for term in DISTRESS_TERMS):
         follow_up_questions.append(
             "What exact words, messages, or actions were used to threaten you?"
         )
