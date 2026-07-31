@@ -9,6 +9,10 @@ from pytest import MonkeyPatch
 from src.core.api_errors import PipelineError
 from src.core.memory import Memory
 from src.modules.legal_notice.features.analyze import graph, logic
+from src.modules.legal_notice.features.analyze.agents import (
+    issue_planner_agent,
+    legal_advocate_agent,
+)
 from src.modules.legal_notice.features.analyze.graph import (
     AgentGraphOutcome,
     AgentNodeEvent,
@@ -333,6 +337,103 @@ def test_issue_retrieval_sends_independent_queries() -> None:
     assert len(retrieval.queries) == 2
     assert "after 7 p.m." in retrieval.queries[0]
     assert "fear of death" in retrieval.queries[1]
+
+
+def test_ambiguous_forced_to_chill_phrase_plans_distress_issues() -> None:
+    plan = issue_planner_agent.plan_legal_issues(
+        "They said I will be forced to chill and are demanding payment at midnight.",
+        "",
+    )
+
+    issue_ids = {issue.issue_id for issue in plan.issues}
+    assert "recovery_contact_hours" in issue_ids
+    assert "recovery_intimidation" in issue_ids
+    assert "criminal_threat_or_extortion" in issue_ids
+    assert any("exact words" in question for question in plan.follow_up_questions)
+
+
+def test_105b_conversational_reasoning_excludes_unmentioned_cheque_law(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    calls: list[dict[str, object]] = []
+
+    def chat_complete(
+        system_prompt: str,
+        user_prompt: str,
+        model: str = "sarvam-105b",
+        max_tokens: int = 2048,
+        reasoning_effort: str | None = "low",
+    ) -> str:
+        calls.append(
+            {
+                "system_prompt": system_prompt,
+                "user_prompt": user_prompt,
+                "model": model,
+                "reasoning_effort": reasoning_effort,
+            }
+        )
+        return (
+            "I understand this is stressful. What this means for you: the rate needs "
+            "review and midnight recovery contact may be prohibited. "
+            "[Citation: Section 3, Usurious Loans Act, 1918] "
+            "[Citation: Paragraph 2, RBI/2022-23/108 (Recovery Agents)]\n\n"
+            "What you should do now:\n1. Preserve the notice.\n\n"
+            "Please tell me:\nWhat is the lender name?"
+        )
+
+    monkeypatch.setattr(legal_advocate_agent.sarvam, "chat_complete", chat_complete)
+    plan = IssuePlan(
+        issues=[
+            LegalIssue(
+                issue_id="interest_and_disclosure",
+                question="Is the daily interest legally valid?",
+                retrieval_query="Usurious Loans Act excessive interest",
+            )
+        ]
+    )
+    citations: list[dict[str, object]] = [
+        {
+            "act": "Usurious Loans Act, 1918",
+            "citation_string": "Section 3, Usurious Loans Act, 1918",
+            "content": "The Court may reopen a substantially unfair transaction with excessive interest.",
+        },
+        {
+            "act": "RBI Recovery Agents Circular, 2022",
+            "citation_string": "Paragraph 2, RBI/2022-23/108 (Recovery Agents)",
+            "content": "Calls after 7:00 p.m. for recovery are prohibited.",
+        },
+        {
+            "act": "Negotiable Instruments Act, 1881",
+            "citation_string": "Section 138, Negotiable Instruments Act, 1881",
+            "content": "Dishonour of cheque conditions.",
+        },
+    ]
+
+    draft = legal_advocate_agent.draft_legal_answer(
+        "I borrowed Rs 10,000 at 1% daily interest and received a legal notice.",
+        plan,
+        "",
+        citations,
+    )
+
+    assert calls[0]["model"] == "sarvam-105b"
+    assert calls[0]["reasoning_effort"] == "medium"
+    assert "Section 138" not in str(calls[0]["user_prompt"])
+    assert "Para 8(i)" not in str(calls[0]["user_prompt"])
+    assert "What this means for you" in draft.draft_answer
+    assert {claim.citation_ids[0] for claim in draft.claims} == {
+        "Section 3, Usurious Loans Act, 1918",
+        "Paragraph 2, RBI/2022-23/108 (Recovery Agents)",
+    }
+
+
+def test_legalfriend_voice_is_first_person_singular() -> None:
+    assert (
+        legal_advocate_agent._normalize_legalfriend_voice(
+            "We need the notice. We're checking it and we will explain the result."
+        )
+        == "I need the notice. I'm checking it and I will explain the result."
+    )
 
 
 def test_valid_claim_citations_survive_an_invalid_claim() -> None:
