@@ -228,7 +228,7 @@ def _append_follow_up_questions(answer: str, issue_plan: IssuePlan) -> str:
         f"{index}. {question}"
         for index, question in enumerate(missing_questions, start=1)
     )
-    return f"{answer.rstrip()}\n\nTo complete the assessment:\n{question_lines}"
+    return f"{answer.rstrip()}\n\nPlease tell me:\n{question_lines}"
 
 
 def build_agent_graph(memory: Memory, retrieval: RetrievalAdapter):
