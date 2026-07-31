@@ -65,10 +65,15 @@ def chat_complete(
     user_prompt: str,
     model: str = "sarvam-105b",
     max_tokens: int = 2048,
+    reasoning_effort: str | None = "low",
 ) -> str:
     return _run(
         "chat_complete",
         lambda: sdk_tier.chat_complete(
-            system_prompt, user_prompt, model=model, max_tokens=max_tokens
+            system_prompt,
+            user_prompt,
+            model=model,
+            max_tokens=max_tokens,
+            reasoning_effort=reasoning_effort,
         ),
     )
