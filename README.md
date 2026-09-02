@@ -23,10 +23,10 @@
 
 <p align="center">
   <a href="#built-at-sarvam-epoch-buildathon">Buildathon</a> •
-  <a href="#demo">Demo</a> •
-  <a href="#screenshots">Screenshots</a> •
-  <a href="#how-it-works">How it works</a> •
+  <a href="#product-tour">Product Tour</a> •
+  <a href="#architecture">Architecture</a> •
   <a href="#stack">Stack</a> •
+  <a href="#folder-structure">Folder Structure</a> •
   <a href="#run-locally-with-docker-compose">Run locally</a>
 </p>
 
@@ -39,29 +39,22 @@ Speak the situation in Hindi (or another Indian language), and a grounded, cited
 Built in **5 hours, live**, at [Sarvam](https://www.sarvam.ai/)'s Epoch AI Builder Buildathon (presented by GrowthX; powered by Lightspeed and Bessemer Venture Partners, supported by Razorpay) — alongside 240+ AI builders and founders. Recorded as a one-take walkthrough and submitted to the judges alongside every other team's build.
 
 **Team:**
-- **Subrata Mondal** — agent orchestration, retrieval, backend, voice pipeline
-- **Madhu Shigli** — frontend, UI/UX, and API integration; turned a real-time streaming backend into a seamless voice-first experience
+- **[Subrata Mondal](https://www.linkedin.com/in/subratamondal1/)** — agent orchestration, retrieval, backend, voice pipeline
+- **[Madhu Shigli](https://www.linkedin.com/in/madhushigli1/)** — frontend, UI/UX, and API integration; turned a real-time streaming backend into a seamless voice-first experience
 
 > Madhu and I paired on my laptop for the whole build, so this repo's commit history only carries my GitHub account — the frontend, UI/UX, and API integration work in `frontend/` is hers.
 
 <p align="center">
-  <img src="docs/assets/hackathon-builder-pass.png" width="220" alt="Sarvam Epoch Buildathon builder pass" />
-  <img src="docs/assets/hackathon-venue.png" width="320" alt="Sarvam Epoch Buildathon venue, opening session" />
+  <img src="docs/assets/hackathon-builder-pass.png" width="200" alt="Sarvam Epoch Buildathon builder pass" />
+  <img src="docs/assets/hackathon-pass-in-hand.png" width="200" alt="Builder pass, printed, at the venue" />
+  <img src="docs/assets/hackathon-venue.png" width="300" alt="Sarvam Epoch Buildathon venue, opening session" />
 </p>
 
 Recap posts on LinkedIn:
 - [Building live at the buildathon](https://lnkd.in/p/gDudDF6w) — the problem, the plan, and the stack going in
 - [Built this in 5 hours](https://lnkd.in/p/gxnwjDdb) — the finished build, stack breakdown, and demo
 
-## Demo
-
-<video src="docs/assets/nyaya-dost-demo.mp4" controls width="430">
-  Your browser does not support inline video. <a href="docs/assets/nyaya-dost-demo.mp4">Download the demo (MP4)</a>.
-</video>
-
-*Real end-to-end run: a spoken question ("A recovery agent called me at midnight and said I would be sent to jail if I do not pay interest at 1% per day on my loan...") goes through the full multi-agent pipeline and comes back as a cited, spoken answer.*
-
-## Screenshots
+## Product Tour
 
 | Home | Ready to record | Agent pipeline running | Grounded, spoken answer |
 |---|---|---|---|
@@ -74,7 +67,7 @@ Light and dark mode are both fully supported:
   <img src="docs/assets/screenshot-arrive-dark.png" width="220" alt="Dark mode" />
 </p>
 
-## How it works
+## Architecture
 
 ```
 spoken question
@@ -101,21 +94,84 @@ The final answer is translated and spoken back via Sarvam TTS, chunked to respec
 
 ## Stack
 
+### Backend — Subrata Mondal
+
 | Layer | Technology |
 |---|---|
 | Agent orchestration | LangGraph — intent → facts → retrieval → advocate → critic → judge |
 | Voice | Sarvam AI — speech-to-text, translation, chat, text-to-speech |
 | Retrieval | Qdrant — hybrid dense (`zeroentropy/zembed-1`) + sparse (BM25) search, RRF fusion |
-| Backend | FastAPI (Python 3.12), Server-Sent Events streaming |
-| Frontend | Next.js 16 (App Router), TypeScript, voice-first PWA |
+| API | FastAPI (Python 3.12), Server-Sent Events streaming |
 | Deployment | Docker Compose — distroless, non-root, read-only container filesystems |
 
-## Repo layout
+### Frontend — Madhu Shigli
 
-- `backend/` — FastAPI service, agent graph, retrieval adapter
-- `frontend/` — Next.js voice-first PWA
-- `legal-corpus/` — source statutes + chunking pipeline
-- `docs/assets/` — demo media
+| Layer | Technology |
+|---|---|
+| Framework | Next.js 16 (App Router), React 19, TypeScript |
+| UI/UX | Voice-first PWA, live agent-step visualization, light/dark themes |
+| Integration | Streaming API client wired to the backend's SSE pipeline |
+
+## Folder Structure
+
+```
+nyaya-dost/
+├── backend/          # FastAPI service, agent graph, retrieval adapter
+├── frontend/         # Next.js voice-first PWA
+├── legal-corpus/     # source statutes + chunking pipeline
+└── docs/assets/      # screenshots, demo media
+```
+
+### `backend/`
+
+```
+backend/
+├── src/
+│   ├── core/
+│   │   ├── sarvam/          # Sarvam API tiers — REST, SDK, MCP clients
+│   │   ├── config.py
+│   │   ├── logger.py
+│   │   ├── memory.py        # SQLite conversation memory
+│   │   ├── security.py
+│   │   └── api_errors.py
+│   ├── ingestion/           # statute PDF → chunked corpus pipeline
+│   │   ├── chunk_bns.py
+│   │   ├── chunk_ni_act.py
+│   │   ├── chunk_rbi_directions.py
+│   │   ├── chunk_rbi_recovery_agents.py
+│   │   ├── chunk_usurious_loans_act.py
+│   │   └── pdf_text.py
+│   ├── modules/
+│   │   └── legal_notice/
+│   │       ├── features/analyze/         # intent → facts → advocate → critic → judge
+│   │       └── implementations/retrieval_adapter.py   # Qdrant hybrid retrieval
+│   ├── main.py              # FastAPI app entrypoint
+│   └── runtime_api.py       # agent graph runtime, SSE streaming
+├── tests/
+├── Dockerfile
+└── pyproject.toml
+```
+
+### `frontend/`
+
+```
+frontend/
+├── src/
+│   ├── app/                 # Next.js App Router entry (layout, page, globals.css)
+│   ├── features/
+│   │   └── legal-notice-flow/
+│   │       ├── components/  # ArriveScreen, ConversationScreen
+│   │       ├── hooks/       # useAnalyzePipeline, useRecorder
+│   │       └── schemas/     # analyze.schema.ts
+│   ├── shared/
+│   │   ├── hooks/           # useCanUseLiveCamera
+│   │   ├── lib/             # api-client, citationSources, languages, turnAudioPlayer, uiStrings
+│   │   └── ui/              # Orb, AgentSteps, Citation, LanguageSwitcher, ThemeToggle, icons
+│   └── config/site.ts
+├── public/
+├── Dockerfile
+└── package.json
+```
 
 ## Run locally with Docker Compose
 
@@ -162,3 +218,13 @@ NEXT_PUBLIC_API_BASE_URL=http://YOUR_LAN_IP:8000 docker compose up --build
 ```
 
 Add `http://YOUR_LAN_IP:3000` to `CORS_EXTRA_ORIGINS` in `backend/.env` as a JSON array.
+
+<!--
+## Demo
+
+<video src="docs/assets/nyaya-dost-demo.mp4" controls width="430">
+  Your browser does not support inline video. <a href="docs/assets/nyaya-dost-demo.mp4">Download the demo (MP4)</a>.
+</video>
+
+*Real end-to-end run: a spoken question ("A recovery agent called me at midnight and said I would be sent to jail if I do not pay interest at 1% per day on my loan...") goes through the full multi-agent pipeline and comes back as a cited, spoken answer.*
+-->
