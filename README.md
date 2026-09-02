@@ -22,6 +22,7 @@
 </p>
 
 <p align="center">
+  <a href="#built-at-sarvam-epoch-buildathon">Buildathon</a> •
   <a href="#demo">Demo</a> •
   <a href="#screenshots">Screenshots</a> •
   <a href="#how-it-works">How it works</a> •
@@ -32,6 +33,25 @@
 ---
 
 Speak the situation in Hindi (or another Indian language), and a grounded, cited legal answer is spoken straight back. A LangGraph multi-agent pipeline classifies the intent, extracts the facts, retrieves the relevant statutes, drafts an answer, checks every claim against the retrieved excerpts, and only releases what it can actually cite — abstaining rather than fabricating.
+
+## Built at Sarvam Epoch Buildathon
+
+Built in **5 hours, live**, at [Sarvam](https://www.sarvam.ai/)'s Epoch AI Builder Buildathon (presented by GrowthX; powered by Lightspeed and Bessemer Venture Partners, supported by Razorpay) — alongside 240+ AI builders and founders. Recorded as a one-take walkthrough and submitted to the judges alongside every other team's build.
+
+**Team:**
+- **Subrata Mondal** — agent orchestration, retrieval, backend, voice pipeline
+- **Madhu Shigli** — frontend, UI/UX, and API integration; turned a real-time streaming backend into a seamless voice-first experience
+
+> Madhu and I paired on my laptop for the whole build, so this repo's commit history only carries my GitHub account — the frontend, UI/UX, and API integration work in `frontend/` is hers.
+
+<p align="center">
+  <img src="docs/assets/hackathon-builder-pass.png" width="220" alt="Sarvam Epoch Buildathon builder pass" />
+  <img src="docs/assets/hackathon-venue.png" width="320" alt="Sarvam Epoch Buildathon venue, opening session" />
+</p>
+
+Recap posts on LinkedIn:
+- [Building live at the buildathon](https://lnkd.in/p/gDudDF6w) — the problem, the plan, and the stack going in
+- [Built this in 5 hours](https://lnkd.in/p/gxnwjDdb) — the finished build, stack breakdown, and demo
 
 ## Demo
 
